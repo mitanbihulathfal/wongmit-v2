@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142b4a">
+  <meta name="description" content="WONG MIT, ruang kerja digital guru MI Tanbihul Athfal.">
+  <title>WONG MIT | Ruang Kerja Guru</title>
+  <link rel="icon" type="image/png" href="./assets/logo-mita.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body class="min-h-screen bg-[#f3f6fa] text-[#172a43] antialiased">
+  <div id="bootView" class="boot-view" aria-live="polite">
+    <img class="app-logo boot-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
+    <span class="boot-copy">Menyiapkan ruang kerja...</span>
+  </div>
+
+  <main id="loginView" class="login-layout" hidden>
+    <section class="login-aside" aria-label="WONG MIT">
+      <div class="login-brand-pair">
+        <a class="brand-lockup" href="./" aria-label="WONG MIT beranda">
+          <img class="app-logo login-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
+        </a>
+        <span class="logo-divider" aria-hidden="true"></span>
+        <div class="school-brand">
+          <img class="school-logo" src="./assets/logo-mita.png" alt="Logo MIS Tanbihul Athfal">
+          <span>MIS Tanbihul Athfal</span>
+        </div>
+      </div>
+      <div class="login-aside-copy">
+        <p class="eyebrow">RUANG KERJA DIGITAL GURU</p>
+        <h1>Semua urusan<br>guru, lebih tertata.</h1>
+        <p class="aside-description">Satu ruang untuk mendukung kegiatan belajar dan administrasi sekolah.</p>
+      </div>
+      <div class="aside-footer">
+        <span class="aside-rule"></span>
+        <span>Ruang kerja digital guru</span>
+      </div>
+      <div class="aside-orbit aside-orbit--one" aria-hidden="true"></div>
+      <div class="aside-orbit aside-orbit--two" aria-hidden="true"></div>
+    </section>
+
+    <section class="login-main" aria-labelledby="loginTitle">
+      <div class="login-form-wrap">
+        <div class="mobile-brand login-brand-pair">
+          <img class="app-logo login-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
+          <span class="logo-divider" aria-hidden="true"></span>
+          <div class="school-brand">
+            <img class="school-logo" src="./assets/logo-mita.png" alt="Logo MIS Tanbihul Athfal">
+            <span>MIS Tanbihul Athfal</span>
+          </div>
+        </div>
+        <p class="eyebrow login-eyebrow">SELAMAT DATANG KEMBALI</p>
+        <h2 id="loginTitle">Masuk ke akun</h2>
+        <p class="form-intro">Gunakan username dan password yang diberikan administrator.</p>
+
+        <form id="loginForm" class="login-form" novalidate>
+          <label class="field-label" for="username">Username</label>
+          <div class="input-wrap">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.25" stroke="currentColor" stroke-width="1.7" />
+              <path d="M5.5 19c.6-3 2.9-4.6 6.5-4.6s5.9 1.6 6.5 4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <input id="username" name="username" type="text" inputmode="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Contoh: 60708585010" required>
+          </div>
+
+          <div class="password-label-row">
+            <label class="field-label" for="password">Password</label>
+          </div>
+          <div class="input-wrap">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="5.5" y="10" width="13" height="10" rx="2" stroke="currentColor" stroke-width="1.7" />
+              <path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
+            <button id="togglePassword" class="icon-button password-toggle" type="button" aria-label="Lihat password" title="Lihat password">
+              <svg class="eye-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M2.8 12s3.2-5.3 9.2-5.3 9.2 5.3 9.2 5.3-3.2 5.3-9.2 5.3S2.8 12 2.8 12Z" stroke="currentColor" stroke-width="1.7" />
+                <circle cx="12" cy="12" r="2.4" stroke="currentColor" stroke-width="1.7" />
+              </svg>
+              <svg class="eye-off-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" hidden>
+                <path d="m3 3 18 18M10.6 6.9A9.9 9.9 0 0 1 12 6.7c6 0 9.2 5.3 9.2 5.3a16 16 0 0 1-3.1 3.5M6.2 6.8C4 8.2 2.8 12 2.8 12s3.2 5.3 9.2 5.3c.9 0 1.8-.2 2.6-.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <p id="loginError" class="form-error" role="alert" aria-live="polite" hidden></p>
+          <button id="loginButton" class="primary-button" type="submit">
+            <span class="button-label">Masuk</span>
+            <span class="button-loading" hidden><span class="spinner" aria-hidden="true"></span>Memeriksa...</span>
+            <svg class="button-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 12h13m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </form>
+        <p class="login-footnote">Akses akun dikelola oleh administrator sekolah.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="appView" class="app-layout" hidden>
+    <aside class="desktop-sidebar">
+      <a class="brand-lockup sidebar-brand" href="./" aria-label="WONG MIT dashboard">
+        <img class="app-logo sidebar-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
+      </a>
+      <p class="nav-caption">MENU UTAMA</p>
+      <nav class="primary-nav" aria-label="Navigasi utama">
+        <button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
+        <button class="nav-link" type="button" data-page="absensi"><span class="nav-icon" aria-hidden="true">◷</span>Absensi</button>
+        <button class="nav-link" type="button" data-page="rekap"><span class="nav-icon" aria-hidden="true">▤</span>Rekap</button>
+        <button class="nav-link" type="button" data-page="pengaturan"><span class="nav-icon" aria-hidden="true">⚙</span>Pengaturan</button>
+      </nav>
+      <div class="sidebar-school"><span class="school-dot" aria-hidden="true"></span><span>MIS Tanbihul Athfal</span></div>
+    </aside>
+
+    <section class="app-main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <p class="topbar-kicker"><img class="app-logo topbar-app-logo" src="./assets/logo-wongmit.png" alt=""><span class="breadcrumb-divider">/</span><span id="currentPageLabel">Dashboard</span></p>
+          <p id="schoolName" class="topbar-school">MIS Tanbihul Athfal</p>
+        </div>
+        <div class="topbar-actions">
+          <img class="school-logo topbar-school-badge" src="./assets/logo-mita.png" alt="Logo MIS Tanbihul Athfal" title="MIS Tanbihul Athfal">
+          <div class="user-summary">
+            <span id="userInitial" class="user-avatar" aria-hidden="true">W</span>
+            <span class="user-details"><strong id="userName">Pengguna</strong><small id="userRole">Guru</small></span>
+          </div>
+          <button id="logoutButton" class="logout-button" type="button" title="Keluar dari akun">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10m4-3 4-4-4-4m4 4H9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>Keluar</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="pageContent" class="page-content" tabindex="-1"></main>
+
+      <nav class="mobile-nav" aria-label="Navigasi utama">
+        <button class="mobile-nav-link is-active" type="button" data-page="dashboard"><span aria-hidden="true">⌂</span><small>Beranda</small></button>
+        <button class="mobile-nav-link" type="button" data-page="absensi"><span aria-hidden="true">◷</span><small>Absensi</small></button>
+        <button class="mobile-nav-link" type="button" data-page="rekap"><span aria-hidden="true">▤</span><small>Rekap</small></button>
+        <button class="mobile-nav-link" type="button" data-page="pengaturan"><span aria-hidden="true">⚙</span><small>Pengaturan</small></button>
+      </nav>
+    </section>
+  </div>
+</body>
+</html>
