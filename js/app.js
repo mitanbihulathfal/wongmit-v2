@@ -5,16 +5,26 @@ import {
   signOutUser,
   watchAuthState
 } from "./auth.js";
-import { renderDashboard } from "./pages/dashboard.js";
-import { renderAbsensi } from "./pages/absensi.js";
-import { renderRekap } from "./pages/rekap.js";
-import { renderPengaturan } from "./pages/pengaturan.js";
+import { initDashboard, renderDashboard } from "./pages/dashboard.js";
+import { initAbsensi, renderAbsensi } from "./pages/absensi.js";
+import { initRekap, renderRekap } from "./pages/rekap.js";
+import { initPengaturan, renderPengaturan } from "./pages/pengaturan.js";
+import { initGuru, renderGuru } from "./pages/guru.js";
+import { initKelas, renderKelas } from "./pages/kelas.js";
+import { initMapel, renderMapel } from "./pages/mapel.js";
+import { initGuruMengajar, renderGuruMengajar } from "./pages/gurumengajar.js";
+import { initSiswa, renderSiswa } from "./pages/siswa.js";
 
 const views = {
-  dashboard: { label: "Dashboard", render: renderDashboard },
-  absensi: { label: "Absensi", render: renderAbsensi },
-  rekap: { label: "Rekap", render: renderRekap },
-  pengaturan: { label: "Pengaturan", render: renderPengaturan }
+  dashboard: { label: "Dashboard", render: renderDashboard, init: initDashboard },
+  guru: { label: "Guru", render: renderGuru, init: initGuru },
+  kelas: { label: "Kelas", render: renderKelas, init: initKelas },
+  siswa: { label: "Data Siswa", render: renderSiswa, init: initSiswa },
+  mapel: { label: "Mapel", render: renderMapel, init: initMapel },
+  gurumengajar: { label: "Guru Mengajar", render: renderGuruMengajar, init: initGuruMengajar },
+  absensi: { label: "Absensi", render: renderAbsensi, init: initAbsensi },
+  rekap: { label: "Rekap", render: renderRekap, init: initRekap },
+  pengaturan: { label: "Pengaturan", render: renderPengaturan, init: initPengaturan }
 };
 
 const bootView = document.querySelector("#bootView");
@@ -25,7 +35,10 @@ const loginButton = document.querySelector("#loginButton");
 const loginError = document.querySelector("#loginError");
 const passwordInput = document.querySelector("#password");
 const togglePasswordButton = document.querySelector("#togglePassword");
-const logoutButton = document.querySelector("#logoutButton");
+const sidebarLogoutButton = document.querySelector("#sidebarLogoutButton");
+const sidebarToggle = document.querySelector("#sidebarToggle");
+const appSidebar = document.querySelector("#appSidebar");
+const sidebarBackdrop = document.querySelector("#sidebarBackdrop");
 const pageContent = document.querySelector("#pageContent");
 const navButtons = document.querySelectorAll("[data-page]");
 
@@ -33,6 +46,38 @@ let currentProfile = null;
 let currentPage = "dashboard";
 let authRequest = 0;
 let pendingLoginError = "";
+const desktopBreakpoint = window.matchMedia("(min-width: 768px)");
+
+function setSidebarOpen(isOpen) {
+  const isMobile = !desktopBreakpoint.matches;
+  appSidebar.classList.toggle("is-open", isOpen && isMobile);
+  sidebarBackdrop.classList.toggle("is-visible", isOpen && isMobile);
+  sidebarToggle.setAttribute("aria-expanded", String(isOpen && isMobile));
+  sidebarToggle.setAttribute("aria-label", isOpen && isMobile ? "Tutup menu" : "Buka menu");
+  appSidebar.setAttribute("aria-hidden", String(isMobile && !isOpen));
+}
+
+function closeSidebar() {
+  setSidebarOpen(false);
+}
+
+function updateHeaderClock() {
+  const now = new Date();
+  const dateFormatter = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "short",
+    day: "numeric",
+    month: "short"
+  });
+  const timeFormatter = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+  document.querySelector("#headerDate").textContent = dateFormatter.format(now);
+  document.querySelector("#headerTime").textContent = `${timeFormatter.format(now)} WIB`;
+}
 
 function showLogin(message = "") {
   bootView.hidden = true;
@@ -73,6 +118,7 @@ function showApplication(profile) {
   const className = profile.className || profile.classId || "";
   const schoolName = document.querySelector("#schoolName");
   schoolName.textContent = className ? `MIS Tanbihul Athfal · ${className}` : "MIS Tanbihul Athfal";
+  updateHeaderClock();
   renderPage(currentPage);
 }
 
@@ -81,6 +127,8 @@ function renderPage(pageName) {
   currentPage = pageName in views ? pageName : "dashboard";
   pageContent.innerHTML = page.render(currentProfile || {});
   document.querySelector("#currentPageLabel").textContent = page.label;
+  page.init?.(currentProfile || {});
+  closeSidebar();
 
   navButtons.forEach((button) => {
     const isActive = button.dataset.page === currentPage;
@@ -118,6 +166,17 @@ navButtons.forEach((button) => {
   button.addEventListener("click", () => renderPage(button.dataset.page));
 });
 
+sidebarToggle.addEventListener("click", () => {
+  const isOpen = appSidebar.classList.contains("is-open");
+  setSidebarOpen(!isOpen);
+});
+
+sidebarBackdrop.addEventListener("click", closeSidebar);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeSidebar();
+});
+desktopBreakpoint.addEventListener("change", closeSidebar);
+
 pageContent.addEventListener("click", (event) => {
   const pageLink = event.target.closest("[data-page-link]");
   if (!pageLink) return;
@@ -125,15 +184,19 @@ pageContent.addEventListener("click", (event) => {
   renderPage(pageLink.dataset.pageLink);
 });
 
-logoutButton.addEventListener("click", async () => {
-  logoutButton.disabled = true;
+sidebarLogoutButton.addEventListener("click", async () => {
+  sidebarLogoutButton.disabled = true;
   try {
     await signOutUser();
   } catch (error) {
-    logoutButton.disabled = false;
+    sidebarLogoutButton.disabled = false;
     window.alert(getLoginErrorMessage(error));
   }
 });
+
+updateHeaderClock();
+setInterval(updateHeaderClock, 30000);
+setSidebarOpen(false);
 
 watchAuthState(async (user) => {
   const requestId = ++authRequest;

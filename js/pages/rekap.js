@@ -1,9 +1,451 @@
-export function renderRekap() {
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { db } from "../firebase-init.js";
+
+const STATUS_OPTIONS = ["Hadir", "Sakit", "Izin", "Alpa"];
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function monthRange(monthValue) {
+  if (!/^\d{4}-\d{2}$/.test(monthValue)) return null;
+  const [year, month] = monthValue.split("-").map(Number);
+  const start = `${year}-${String(month).padStart(2, "0")}-01`;
+  const lastDay = new Date(year, month, 0).getDate();
+  return { start, end: `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}` };
+}
+
+function calculateKeterangan(persentase) {
+  if (persentase === 100) return "Sempurna";
+  if (persentase >= 95) return "Sangat Baik";
+  if (persentase >= 90) return "Baik";
+  if (persentase >= 85) return "Cukup Baik";
+  if (persentase >= 75) return "Perlu Peningkatan";
+  if (persentase >= 50) return "Perlu Perhatian";
+  return "Perlu Tindak Lanjut";
+}
+
+function normalizeClass(docSnapshot) {
+  const data = docSnapshot.data();
+  return {
+    id: docSnapshot.id,
+    name: typeof data.name === "string" ? data.name : "",
+    status: typeof data.status === "string" ? data.status : "Aktif",
+    homeroomTeacherId: typeof data.homeroomTeacherId === "string" ? data.homeroomTeacherId : ""
+  };
+}
+
+function normalizeStudent(docSnapshot) {
+  const data = docSnapshot.data();
+  return {
+    id: docSnapshot.id,
+    nisn: typeof data.nisn === "string" ? data.nisn : "",
+    name: typeof data.name === "string" ? data.name : "",
+    classId: typeof data.classId === "string" ? data.classId : "",
+    academicYear: typeof data.academicYear === "string" ? data.academicYear : "",
+    status: typeof data.status === "string" ? data.status : "Aktif"
+  };
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function csvValue(value) {
+  const text = String(value ?? "");
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+export function renderRekap(profile) {
+  const isAdmin = profile.role === "admin";
   return `
-    <section aria-labelledby="rekapTitle">
-      <p class="page-eyebrow">RINGKASAN DATA</p>
-      <h1 id="rekapTitle" class="page-title">Rekap</h1>
-      <p class="page-description">Ruang untuk ringkasan dan arsip laporan sekolah.</p>
-      <p class="placeholder-note">Kerangka halaman siap. Belum ada query, perhitungan, atau export laporan.</p>
+    <section class="rekap-page" aria-labelledby="rekapTitle">
+      <div class="rekap-header-row">
+        <div><p class="page-eyebrow">RINGKASAN ABSENSI</p><h1 id="rekapTitle" class="page-title">Rekapitulasi Absensi</h1><p class="page-description">Ringkasan kehadiran per siswa berdasarkan periode dan filter yang dipilih.</p></div>
+        <span id="rekapAccessLabel" class="master-count"></span>
+      </div>
+
+      <div class="rekap-filter-grid">
+        <label class="master-field"><span>Periode</span><select id="rekapPeriodMode"><option value="month">Bulan</option><option value="range">Rentang Tanggal</option></select></label>
+        <label id="rekapMonthField" class="master-field"><span>Bulan</span><input id="rekapMonth" type="month"></label>
+        <label id="rekapStartField" class="master-field" hidden><span>Tanggal Mulai</span><input id="rekapStart" type="date"></label>
+        <label id="rekapEndField" class="master-field" hidden><span>Tanggal Akhir</span><input id="rekapEnd" type="date"></label>
+        <label class="master-field"><span>Kelas</span><select id="rekapClass"><option value="">Semua Kelas</option></select></label>
+        <label class="master-field"><span>Mata Pelajaran</span><select id="rekapSubject"><option value="">Semua Mapel</option></select></label>
+        ${isAdmin ? '<label class="master-field"><span>Guru</span><select id="rekapTeacher"><option value="">Semua Guru</option></select></label>' : ""}
+        <label class="master-field"><span>Siswa</span><select id="rekapStudent"><option value="">Semua Siswa</option></select></label>
+      </div>
+
+      <div class="rekap-actions">
+        <button id="rekapLoadButton" class="master-primary-button" type="button">Tampilkan Rekap</button>
+        <button id="rekapExcelButton" class="master-secondary-button" type="button" disabled>Export Excel</button>
+        <button id="rekapCsvButton" class="master-secondary-button" type="button" disabled>Export CSV</button>
+      </div>
+      <p id="rekapStatus" class="master-status" role="status" aria-live="polite"></p>
+
+      <div id="rekapSummary" class="rekap-summary-grid"></div>
+      <div class="master-table-wrap rekap-table-wrap">
+        <table class="master-table rekap-table">
+          <thead><tr><th>No</th><th data-rekap-sort="name">Nama Siswa</th><th data-rekap-sort="className">Kelas</th><th data-rekap-sort="hadir">Hadir</th><th data-rekap-sort="sakit">Sakit</th><th data-rekap-sort="izin">Izin</th><th data-rekap-sort="alpa">Alpa</th><th data-rekap-sort="persentase">%</th><th data-rekap-sort="keterangan">Keterangan</th></tr></thead>
+          <tbody id="rekapTableBody"><tr><td colspan="9" class="master-empty">Pilih filter lalu tampilkan rekap.</td></tr></tbody>
+        </table>
+      </div>
     </section>`;
+}
+
+export function initRekap(profile) {
+  const isAdmin = profile.role === "admin";
+  const periodMode = document.querySelector("#rekapPeriodMode");
+  const monthField = document.querySelector("#rekapMonthField");
+  const monthInput = document.querySelector("#rekapMonth");
+  const startField = document.querySelector("#rekapStartField");
+  const startInput = document.querySelector("#rekapStart");
+  const endField = document.querySelector("#rekapEndField");
+  const endInput = document.querySelector("#rekapEnd");
+  const classInput = document.querySelector("#rekapClass");
+  const subjectInput = document.querySelector("#rekapSubject");
+  const teacherInput = isAdmin ? document.querySelector("#rekapTeacher") : null;
+  const studentInput = document.querySelector("#rekapStudent");
+  const loadButton = document.querySelector("#rekapLoadButton");
+  const excelButton = document.querySelector("#rekapExcelButton");
+  const csvButton = document.querySelector("#rekapCsvButton");
+  const statusLabel = document.querySelector("#rekapStatus");
+  const summaryElement = document.querySelector("#rekapSummary");
+  const tableBody = document.querySelector("#rekapTableBody");
+  const accessLabel = document.querySelector("#rekapAccessLabel");
+  let classes = [];
+  let assignments = [];
+  let subjects = [];
+  let teachers = [];
+  let students = [];
+  let academicYear = "";
+  let currentRows = [];
+  let sortKey = "name";
+  let sortDirection = "asc";
+
+  function setStatus(message, isError = false) {
+    statusLabel.textContent = message;
+    statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function allowedClasses() {
+    if (isAdmin) return classes;
+    const assignedIds = new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
+    return classes.filter((item) => assignedIds.has(item.id) || item.homeroomTeacherId === profile.teacherId);
+  }
+
+  function className(classId) {
+    return classes.find((item) => item.id === classId)?.name || classId || "-";
+  }
+
+  function subjectName(subjectId) {
+    return subjects.find((item) => item.id === subjectId)?.name || subjectId || "-";
+  }
+
+  function setPeriodMode() {
+    const isMonth = periodMode.value === "month";
+    monthField.hidden = !isMonth;
+    startField.hidden = isMonth;
+    endField.hidden = isMonth;
+  }
+
+  function getDateRange() {
+    if (periodMode.value === "month") {
+      const range = monthRange(monthInput.value);
+      if (!range) throw new Error("Pilih bulan rekap.");
+      return range;
+    }
+    if (!startInput.value || !endInput.value) throw new Error("Isi tanggal mulai dan tanggal akhir.");
+    if (startInput.value > endInput.value) throw new Error("Tanggal mulai tidak boleh lebih besar dari tanggal akhir.");
+    return { start: startInput.value, end: endInput.value };
+  }
+
+  function renderClassOptions() {
+    const options = allowedClasses();
+    classInput.innerHTML = '<option value="">Semua Kelas</option>' + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+  }
+
+  function updateSubjectOptions() {
+    const selectedClass = classInput.value;
+    let options = subjects;
+    if (!isAdmin) {
+      const classData = classes.find((item) => item.id === selectedClass);
+      const isHomeroom = classData?.homeroomTeacherId === profile.teacherId;
+      const assignedSubjectIds = new Set(assignments
+        .filter((item) => item.teacherId === profile.teacherId && (!selectedClass || item.classId === selectedClass))
+        .map((item) => item.subjectId));
+      options = subjects.filter((item) => isHomeroom || assignedSubjectIds.has(item.id));
+    }
+    subjectInput.innerHTML = '<option value="">Semua Mapel</option>' + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+  }
+
+  async function loadStudentOptions() {
+    const classId = classInput.value;
+    try {
+      const snapshot = classId
+        ? await getDocs(query(collection(db, "students"), where("classId", "==", classId)))
+        : await getDocs(collection(db, "students"));
+      students = snapshot.docs.map(normalizeStudent)
+        .filter((item) => item.status === "Aktif" && (!academicYear || !item.academicYear || item.academicYear === academicYear))
+        .filter((item) => isAdmin || allowedClasses().some((itemClass) => itemClass.id === item.classId));
+      studentInput.innerHTML = '<option value="">Semua Siswa</option>' + students
+        .sort((a, b) => a.name.localeCompare(b.name, "id"))
+        .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${escapeHtml(className(item.classId))}</option>`)
+        .join("");
+    } catch (error) {
+      setStatus("Filter siswa gagal dimuat. Periksa akses Firestore.", true);
+      console.error(error);
+    }
+  }
+
+  async function loadMasterData() {
+    setStatus("Memuat filter rekap...");
+    try {
+      const [classSnapshot, assignmentSnapshot, subjectSnapshot, teacherSnapshot, academicSnapshot] = await Promise.all([
+        getDocs(collection(db, "classes")),
+        getDocs(collection(db, "teachingAssignments")),
+        getDocs(collection(db, "subjects")),
+        getDocs(collection(db, "teachers")),
+        getDoc(doc(db, "settings", "academic"))
+      ]);
+      classes = classSnapshot.docs.map(normalizeClass).filter((item) => item.status === "Aktif");
+      assignments = assignmentSnapshot.docs.map((snapshot) => {
+        const data = snapshot.data();
+        return {
+          teacherId: data.teacherId || "",
+          classId: data.classId || "",
+          subjectId: data.subjectId || "",
+          day: Array.isArray(data.days) ? data.days[0] : "",
+          status: data.status || "Aktif"
+        };
+      }).filter((item) => item.status === "Aktif");
+      subjects = subjectSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
+      teachers = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
+      academicYear = academicSnapshot.exists() && typeof academicSnapshot.data().academicYear === "string" ? academicSnapshot.data().academicYear : "";
+      renderClassOptions();
+      updateSubjectOptions();
+      if (isAdmin) {
+        teacherInput.innerHTML = '<option value="">Semua Guru</option>' + teachers.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+      }
+      await loadStudentOptions();
+      accessLabel.textContent = isAdmin ? "Akses: semua kelas" : "Akses: kelas penugasan/wali kelas";
+      setStatus("");
+    } catch (error) {
+      setStatus("Filter rekap gagal dimuat. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    }
+  }
+
+  async function getAttendanceSessions(start, end, selectedClass, selectedSubject, selectedTeacher) {
+    let snapshots;
+    if (selectedClass) {
+      snapshots = [await getDocs(query(collection(db, "attendance"), where("classId", "==", selectedClass)))];
+    } else if (isAdmin) {
+      snapshots = [await getDocs(query(collection(db, "attendance"), where("date", ">=", start), where("date", "<=", end)))];
+    } else {
+      const ids = allowedClasses().map((item) => item.id);
+      snapshots = await Promise.all(ids.map((classId) => getDocs(query(collection(db, "attendance"), where("classId", "==", classId)))));
+    }
+
+    const sessions = [];
+    const seen = new Set();
+    snapshots.forEach((snapshot) => snapshot.forEach((sessionDoc) => {
+      if (seen.has(sessionDoc.id)) return;
+      seen.add(sessionDoc.id);
+      const data = sessionDoc.data();
+      if (data.date < start || data.date > end) return;
+      if (selectedSubject && data.subjectId !== selectedSubject) return;
+      if (isAdmin && selectedTeacher && data.teacherId !== selectedTeacher) return;
+      if (!isAdmin) {
+        const classData = classes.find((item) => item.id === data.classId);
+        const isHomeroom = classData?.homeroomTeacherId === profile.teacherId;
+        if (!isHomeroom && data.teacherId !== profile.teacherId) return;
+      }
+      sessions.push({ id: sessionDoc.id, ...data });
+    }));
+    return sessions;
+  }
+
+  async function getRelevantStudents(selectedClass, selectedStudent) {
+    let snapshot;
+    if (selectedClass) {
+      snapshot = await getDocs(query(collection(db, "students"), where("classId", "==", selectedClass)));
+    } else {
+      snapshot = await getDocs(collection(db, "students"));
+    }
+    const allowedIds = new Set(allowedClasses().map((item) => item.id));
+    return snapshot.docs.map(normalizeStudent)
+      .filter((item) => item.status === "Aktif" && (!academicYear || !item.academicYear || item.academicYear === academicYear))
+      .filter((item) => isAdmin || allowedIds.has(item.classId))
+      .filter((item) => !selectedStudent || item.id === selectedStudent);
+  }
+
+  function renderSummary(rows) {
+    const total = rows.length;
+    const sempurna = rows.filter((row) => row.keterangan === "Sempurna").length;
+    const perluPerhatian = rows.filter((row) => ["Perlu Peningkatan", "Perlu Perhatian", "Perlu Tindak Lanjut"].includes(row.keterangan)).length;
+    const average = total ? Math.round(rows.reduce((sum, row) => sum + row.persentase, 0) / total) : 0;
+    summaryElement.innerHTML = `
+      <div class="rekap-summary-card"><span>Total Siswa</span><strong>${total}</strong></div>
+      <div class="rekap-summary-card"><span>Sempurna</span><strong>${sempurna}</strong></div>
+      <div class="rekap-summary-card"><span>Perlu Perhatian</span><strong>${perluPerhatian}</strong></div>
+      <div class="rekap-summary-card"><span>Rata-rata Kehadiran</span><strong>${average}%</strong></div>`;
+  }
+
+  function sortRows() {
+    const sorted = [...currentRows].sort((a, b) => {
+      let comparison;
+      if (["name", "className", "keterangan"].includes(sortKey)) {
+        comparison = String(a[sortKey] || "").localeCompare(String(b[sortKey] || ""), "id", { numeric: true, sensitivity: "base" });
+      } else {
+        comparison = Number(a[sortKey] || 0) - Number(b[sortKey] || 0);
+      }
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
+    return sorted;
+  }
+
+  function renderTable() {
+    const rows = sortRows();
+    if (!rows.length) {
+      tableBody.innerHTML = '<tr><td colspan="9" class="master-empty">Tidak ada data pada periode dan filter yang dipilih.</td></tr>';
+      return;
+    }
+    tableBody.innerHTML = rows.map((row, index) => `<tr>
+      <td>${index + 1}</td>
+      <td><strong>${escapeHtml(row.name)}</strong></td>
+      <td>${escapeHtml(row.className)}</td>
+      <td>${row.hadir}</td><td>${row.sakit}</td><td>${row.izin}</td><td>${row.alpa}</td><td>${row.persentase}%</td>
+      <td><span class="rekap-keterangan rekap-keterangan--${row.keterangan.toLowerCase().replaceAll(" ", "-")}">${escapeHtml(row.keterangan)}</span></td>
+    </tr>`).join("");
+  }
+
+  async function loadReport() {
+    try {
+      const range = getDateRange();
+      const selectedClass = classInput.value;
+      const selectedSubject = subjectInput.value;
+      const selectedTeacher = isAdmin ? teacherInput.value : profile.teacherId;
+      const selectedStudent = studentInput.value;
+      setStatus("Menghitung rekap absensi...");
+      loadButton.disabled = true;
+      const [sessions, relevantStudents] = await Promise.all([
+        getAttendanceSessions(range.start, range.end, selectedClass, selectedSubject, selectedTeacher),
+        getRelevantStudents(selectedClass, selectedStudent)
+      ]);
+      const studentMap = new Map(relevantStudents.map((student) => [student.id, student]));
+      const counts = new Map(relevantStudents.map((student) => [student.id, { hadir: 0, sakit: 0, izin: 0, alpa: 0 }]));
+
+      const recordSnapshots = await Promise.all(sessions.map((session) => getDocs(collection(db, "attendance", session.id, "records"))));
+      recordSnapshots.forEach((snapshot) => snapshot.forEach((recordDoc) => {
+        const student = studentMap.get(recordDoc.id);
+        if (!student) return;
+        const status = recordDoc.data().status;
+        if (!STATUS_OPTIONS.includes(status)) return;
+        const count = counts.get(student.id);
+        count[status === "Hadir" ? "hadir" : status === "Sakit" ? "sakit" : status === "Izin" ? "izin" : "alpa"] += 1;
+      }));
+
+      currentRows = relevantStudents.map((student) => {
+        const count = counts.get(student.id);
+        const total = count.hadir + count.sakit + count.izin + count.alpa;
+        const persentase = total ? Math.round((count.hadir / total) * 100) : 0;
+        return {
+          id: student.id,
+          nisn: student.nisn,
+          name: student.name,
+          className: className(student.classId),
+          ...count,
+          persentase,
+          keterangan: calculateKeterangan(persentase)
+        };
+      });
+      renderSummary(currentRows);
+      renderTable();
+      excelButton.disabled = !currentRows.length;
+      csvButton.disabled = !currentRows.length;
+      setStatus(`${currentRows.length} siswa · ${sessions.length} sesi absensi.`);
+    } catch (error) {
+      setStatus(error.message || "Rekap gagal dimuat. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    } finally {
+      loadButton.disabled = false;
+    }
+  }
+
+  function exportRows(format) {
+    if (!currentRows.length) return;
+    const rows = sortRows();
+    const header = ["NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Persentase", "Keterangan"];
+    const data = rows.map((row) => [row.nisn, row.name, row.className, row.hadir, row.sakit, row.izin, row.alpa, `${row.persentase}%`, row.keterangan]);
+    const date = localDateString();
+    if (format === "csv") {
+      const csv = [header, ...data].map((row) => row.map(csvValue).join(",")).join("\r\n");
+      downloadBlob(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), `REKAP_ABSENSI_${date}.csv`);
+      return;
+    }
+    if (!window.XLSX) {
+      setStatus("Parser Excel belum tersedia. Gunakan export CSV.", true);
+      return;
+    }
+    const sheet = window.XLSX.utils.aoa_to_sheet([header, ...data]);
+    sheet["!cols"] = [{ wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 24 }];
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Rekap Absensi");
+    window.XLSX.writeFile(workbook, `REKAP_ABSENSI_${date}.xlsx`);
+  }
+
+  periodMode.addEventListener("change", setPeriodMode);
+  classInput.addEventListener("change", () => {
+    updateSubjectOptions();
+    loadStudentOptions();
+  });
+  loadButton.addEventListener("click", loadReport);
+  excelButton.addEventListener("click", () => exportRows("xlsx"));
+  csvButton.addEventListener("click", () => exportRows("csv"));
+  document.querySelectorAll("[data-rekap-sort]").forEach((header) => {
+    header.addEventListener("click", () => {
+      const key = header.dataset.rekapSort;
+      if (sortKey === key) sortDirection = sortDirection === "asc" ? "desc" : "asc";
+      else {
+        sortKey = key;
+        sortDirection = "asc";
+      }
+      renderTable();
+    });
+  });
+
+  const today = new Date();
+  monthInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  startInput.value = localDateString(new Date(today.getFullYear(), today.getMonth(), 1));
+  endInput.value = localDateString(today);
+  setPeriodMode();
+  loadMasterData();
 }

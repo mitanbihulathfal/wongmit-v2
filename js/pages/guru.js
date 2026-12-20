@@ -1,0 +1,388 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  query,
+  serverTimestamp,
+  where,
+  writeBatch
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {
+  createUserWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { db, secondaryAuth } from "../firebase-init.js";
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+const ROLE_OPTIONS = ["Admin", "Kepala Sekolah", "Wali Kelas", "Guru Mapel"];
+const USERNAME_PATTERN = /^[a-z0-9._-]{1,64}$/i;
+
+function roleLabel(role) {
+  const normalized = String(role || "").trim().toLowerCase();
+  if (normalized === "admin") return "Admin";
+  if (normalized === "guru") return "Guru";
+  return role || "-";
+}
+
+function normalizeTeacher(docSnapshot) {
+  const data = docSnapshot.data();
+  return {
+    id: docSnapshot.id,
+    name: typeof data.name === "string" ? data.name : "",
+    roles: Array.isArray(data.roles) ? data.roles.filter((role) => ROLE_OPTIONS.includes(role)) : [],
+    status: typeof data.status === "string" ? data.status : "Aktif",
+    uid: typeof data.uid === "string" ? data.uid : "",
+    username: typeof data.username === "string" ? data.username : "",
+    legacy: data.legacy && typeof data.legacy === "object" ? data.legacy : {}
+  };
+}
+
+function normalizeUsername(username) {
+  const normalized = username.trim().toLowerCase();
+  if (!USERNAME_PATTERN.test(normalized)) {
+    throw new Error("Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung tanpa spasi.");
+  }
+  return normalized;
+}
+
+function primaryRole(roles) {
+  return roles.includes("Admin") ? "admin" : "guru";
+}
+
+function selectedRoles(form) {
+  return ROLE_OPTIONS.filter((role) => form.querySelector(`[data-guru-role="${role}"]`)?.checked);
+}
+
+function accountForTeacher(accountsByTeacher, profile, teacherId) {
+  if (profile.teacherId === teacherId) {
+    return {
+      uid: profile.uid || "",
+      username: profile.username || "-",
+      role: profile.role || "-",
+      roles: Array.isArray(profile.roles) ? profile.roles : []
+    };
+  }
+  return accountsByTeacher.get(teacherId) || null;
+}
+
+export function renderGuru(profile) {
+  const isAdmin = profile.role === "admin";
+  return `
+    <section class="master-page" aria-labelledby="guruTitle">
+      <div class="master-page-header">
+        <div>
+          <p class="page-eyebrow">MASTER DATA</p>
+          <h1 id="guruTitle" class="page-title">Data Guru</h1>
+          <p class="page-description">Kelola identitas guru dan status keaktifan. Akun login tetap dikelola melalui Firebase Authentication dan profil users/{uid}.</p>
+        </div>
+        ${isAdmin ? '<button class="master-primary-button" type="button" data-guru-action="add"><span aria-hidden="true">+</span>Tambah Guru</button>' : ""}
+      </div>
+
+      <div class="master-toolbar">
+        <label class="master-search">
+          <span class="sr-only">Cari guru</span>
+          <input id="guruSearch" type="search" placeholder="Cari nama, username, atau status..." autocomplete="off">
+        </label>
+        <span id="guruCount" class="master-count">Memuat data...</span>
+      </div>
+
+      <div class="master-table-wrap">
+        <table class="master-table">
+          <thead><tr><th>ID</th><th>Nama Guru</th><th>Username</th><th>Role</th><th>Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
+          <tbody id="guruTableBody"><tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Memuat data guru...</td></tr></tbody>
+        </table>
+      </div>
+      <p id="guruStatusMessage" class="master-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <dialog id="guruDialog" class="master-dialog">
+      <form id="guruForm" class="master-dialog-form" method="dialog">
+        <div class="master-dialog-header">
+          <div><p class="page-eyebrow">DATA GURU</p><h2 id="guruDialogTitle">Tambah Guru</h2></div>
+          <button class="master-icon-button" type="button" data-guru-action="close" aria-label="Tutup">×</button>
+        </div>
+        <div class="master-dialog-body">
+          <input id="guruDocId" type="hidden">
+          <label class="master-field"><span>Nama Guru</span><input id="guruName" type="text" maxlength="120" required></label>
+          <label class="master-field"><span>Username</span><input id="guruUsername" type="text" maxlength="64" pattern="[A-Za-z0-9._-]+" autocomplete="off" required><small>Tanpa spasi. Aplikasi menambahkan @wongmit.local saat membuat akun.</small></label>
+          <label class="master-field"><span>Password</span><input id="guruPassword" type="password" minlength="6" autocomplete="new-password"><small id="guruPasswordHint">Wajib saat menambah guru baru. Kosongkan saat edit jika password tidak diubah.</small></label>
+          <fieldset class="master-role-fieldset">
+            <legend>Peran</legend>
+            <label><input type="checkbox" data-guru-role="Admin"> Admin</label>
+            <label><input type="checkbox" data-guru-role="Kepala Sekolah"> Kepala Sekolah</label>
+            <label><input type="checkbox" data-guru-role="Wali Kelas"> Wali Kelas</label>
+            <label><input type="checkbox" data-guru-role="Guru Mapel"> Guru Mapel</label>
+          </fieldset>
+          <label class="master-field"><span>Status</span><select id="guruStatus"><option value="Aktif">Aktif</option><option value="Nonaktif">Nonaktif</option></select></label>
+          <p class="master-form-note">Password tidak pernah disimpan ke Firestore. Perubahan password akun lain tidak dapat dilakukan langsung dari browser tanpa Admin SDK.</p>
+        </div>
+        <div class="master-dialog-footer">
+          <button class="master-secondary-button" type="button" data-guru-action="close">Batal</button>
+          <button id="guruSubmitButton" class="master-primary-button" type="submit">Simpan</button>
+        </div>
+      </form>
+    </dialog>`;
+}
+
+export function initGuru(profile) {
+  const isAdmin = profile.role === "admin";
+  const tableBody = document.querySelector("#guruTableBody");
+  const searchInput = document.querySelector("#guruSearch");
+  const countLabel = document.querySelector("#guruCount");
+  const statusLabel = document.querySelector("#guruStatusMessage");
+  const dialog = document.querySelector("#guruDialog");
+  const form = document.querySelector("#guruForm");
+  const docIdInput = document.querySelector("#guruDocId");
+  const nameInput = document.querySelector("#guruName");
+  const usernameInput = document.querySelector("#guruUsername");
+  const passwordInput = document.querySelector("#guruPassword");
+  const passwordHint = document.querySelector("#guruPasswordHint");
+  const statusInput = document.querySelector("#guruStatus");
+  const submitButton = document.querySelector("#guruSubmitButton");
+  let teachers = [];
+  let accountsByTeacher = new Map();
+
+  function setStatus(message, isError = false) {
+    statusLabel.textContent = message;
+    statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function renderRows() {
+    const keyword = searchInput.value.trim().toLowerCase();
+    const filtered = teachers.filter((teacher) => {
+      const account = accountForTeacher(accountsByTeacher, profile, teacher.id);
+      return [teacher.id, teacher.name, account?.username, account?.role, teacher.status]
+        .join(" ").toLowerCase().includes(keyword);
+    });
+
+    countLabel.textContent = `${filtered.length} guru`;
+    if (!filtered.length) {
+      tableBody.innerHTML = `<tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Tidak ada data guru.</td></tr>`;
+      return;
+    }
+
+    tableBody.innerHTML = filtered.map((teacher) => {
+      const account = accountForTeacher(accountsByTeacher, profile, teacher.id);
+      const username = account?.username || teacher.username || teacher.legacy.username || "-";
+      const roles = account?.roles?.length ? account.roles : teacher.roles;
+      const role = roles.length ? roles.join(", ") : account?.role || teacher.legacy.role || "-";
+      return `<tr>
+        <td data-label="ID">${escapeHtml(teacher.id)}</td>
+        <td data-label="Nama Guru"><strong>${escapeHtml(teacher.name)}</strong></td>
+        <td data-label="Username">${escapeHtml(username)}</td>
+        <td data-label="Role">${escapeHtml(roleLabel(role))}</td>
+        <td data-label="Status"><span class="master-status-pill">${escapeHtml(teacher.status)}</span></td>
+        ${isAdmin ? `<td data-label="Aksi" class="master-actions"><button type="button" data-guru-edit="${escapeHtml(teacher.id)}" aria-label="Edit ${escapeHtml(teacher.name)}">Edit</button><button type="button" data-guru-delete="${escapeHtml(teacher.id)}" aria-label="Hapus ${escapeHtml(teacher.name)}">Hapus</button></td>` : ""}
+      </tr>`;
+    }).join("");
+  }
+
+  async function loadData() {
+    setStatus("Memuat data guru...");
+    try {
+      const teacherSnapshot = await getDocs(collection(db, "teachers"));
+      teachers = teacherSnapshot.docs.map(normalizeTeacher).sort((a, b) => a.name.localeCompare(b.name));
+
+      if (isAdmin) {
+        const userSnapshot = await getDocs(collection(db, "users"));
+        accountsByTeacher = new Map();
+        userSnapshot.forEach((userDoc) => {
+          const user = userDoc.data();
+          if (typeof user.teacherId === "string" && user.teacherId) {
+            accountsByTeacher.set(user.teacherId, {
+              uid: userDoc.id,
+              username: user.username || "-",
+              role: user.role || "-",
+              roles: Array.isArray(user.roles) ? user.roles : []
+            });
+          }
+        });
+      }
+      renderRows();
+      setStatus("");
+    } catch (error) {
+      setStatus("Data guru gagal dimuat. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    }
+  }
+
+  function openDialog(teacher = null) {
+    form.reset();
+    const account = teacher ? accountForTeacher(accountsByTeacher, profile, teacher.id) : null;
+    const roles = account?.roles?.length ? account.roles : teacher?.roles || [];
+    docIdInput.value = teacher?.id || "";
+    nameInput.value = teacher?.name || "";
+    usernameInput.value = account?.username || teacher?.username || "";
+    usernameInput.readOnly = Boolean(teacher);
+    passwordInput.value = "";
+    passwordInput.required = !teacher;
+    passwordHint.textContent = teacher
+      ? "Kosongkan jika password tidak diubah. Password akun lain tidak dapat diubah langsung dari browser."
+      : "Wajib saat menambah guru baru. Password tidak disimpan ke Firestore.";
+    statusInput.value = teacher?.status || "Aktif";
+    ROLE_OPTIONS.forEach((role) => {
+      form.querySelector(`[data-guru-role="${role}"]`).checked = roles.includes(role);
+    });
+    document.querySelector("#guruDialogTitle").textContent = teacher ? "Edit Guru" : "Tambah Guru";
+    submitButton.textContent = teacher ? "Perbarui" : "Simpan";
+    dialog.showModal();
+  }
+
+  async function saveTeacher(event) {
+    event.preventDefault();
+    const existingId = docIdInput.value;
+    const name = nameInput.value.trim();
+    const roles = selectedRoles(form);
+    const status = statusInput.value;
+    let username;
+
+    try {
+      username = normalizeUsername(usernameInput.value);
+      if (!name) throw new Error("Nama guru wajib diisi.");
+      if (!roles.length) throw new Error("Pilih minimal satu peran guru.");
+      if (!existingId && passwordInput.value.length < 6) {
+        throw new Error("Password wajib diisi minimal 6 karakter.");
+      }
+
+      submitButton.disabled = true;
+      submitButton.textContent = "Menyimpan...";
+      const batch = writeBatch(db);
+      const role = primaryRole(roles);
+      const isActive = status === "Aktif";
+
+      if (existingId) {
+        const teacher = teachers.find((item) => item.id === existingId);
+        const account = accountForTeacher(accountsByTeacher, profile, existingId);
+        const uid = teacher?.uid || account?.uid;
+        if (!uid) throw new Error("Guru ini belum memiliki UID akun. Buat akun baru melalui proses provisioning.");
+
+        batch.update(doc(db, "teachers", existingId), {
+          name,
+          roles,
+          status,
+          uid,
+          username,
+          updatedAt: serverTimestamp()
+        });
+        batch.set(doc(db, "users", uid), {
+          displayName: name,
+          username,
+          role,
+          roles,
+          isActive,
+          teacherId: existingId,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        await batch.commit();
+      } else {
+        await signOut(secondaryAuth);
+        const credential = await createUserWithEmailAndPassword(
+          secondaryAuth,
+          `${username}@wongmit.local`,
+          passwordInput.value
+        );
+        const uid = credential.user.uid;
+        const teacherRef = doc(collection(db, "teachers"));
+
+        batch.set(doc(db, "users", uid), {
+          displayName: name,
+          username,
+          role,
+          roles,
+          isActive,
+          teacherId: teacherRef.id,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        batch.set(teacherRef, {
+          name,
+          roles,
+          status,
+          uid,
+          username,
+          legacy: { source: "wongmit-v2" },
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+
+        try {
+          await batch.commit();
+        } catch (error) {
+          await secondaryAuth.currentUser?.delete().catch(() => {});
+          throw error;
+        }
+      }
+
+      dialog.close();
+      await loadData();
+      setStatus(existingId
+        ? (passwordInput.value ? "Profil guru diperbarui. Password tidak diubah dari browser." : "Data guru berhasil diperbarui.")
+        : "Guru dan akun login berhasil ditambahkan.");
+    } catch (error) {
+      const message = error?.code === "auth/email-already-in-use"
+        ? "Username sudah digunakan oleh akun lain."
+        : error?.code === "auth/weak-password"
+          ? "Password terlalu lemah. Gunakan minimal 6 karakter."
+          : error?.code === "auth/network-request-failed"
+            ? "Tidak dapat terhubung ke Firebase. Periksa koneksi."
+            : error?.message || "Data guru gagal disimpan. Periksa akses atau koneksi.";
+      setStatus(message, true);
+      console.error(error);
+    } finally {
+      await signOut(secondaryAuth).catch(() => {});
+      submitButton.disabled = false;
+      submitButton.textContent = existingId ? "Perbarui" : "Simpan";
+    }
+  }
+
+  async function deleteTeacher(id) {
+    const teacher = teachers.find((item) => item.id === id);
+    if (!teacher || !window.confirm(`Hapus guru ${teacher.name}?`)) return;
+
+    try {
+      const classSnapshot = await getDocs(query(collection(db, "classes"), where("homeroomTeacherId", "==", id)));
+      if (!classSnapshot.empty) {
+        setStatus("Guru masih menjadi wali kelas. Lepaskan relasi kelas terlebih dahulu.", true);
+        return;
+      }
+      await deleteDoc(doc(db, "teachers", id));
+      await loadData();
+      setStatus("Data guru berhasil dihapus.");
+    } catch (error) {
+      setStatus("Data guru gagal dihapus. Periksa akses atau koneksi.", true);
+      console.error(error);
+    }
+  }
+
+  searchInput.addEventListener("input", renderRows);
+  form.addEventListener("submit", saveTeacher);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  document.querySelectorAll("[data-guru-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.dataset.guruAction === "add") openDialog();
+      if (button.dataset.guruAction === "close") dialog.close();
+    });
+  });
+
+  tableBody.addEventListener("click", (event) => {
+    const editButton = event.target.closest("[data-guru-edit]");
+    const deleteButton = event.target.closest("[data-guru-delete]");
+    if (editButton) openDialog(teachers.find((item) => item.id === editButton.dataset.guruEdit));
+    if (deleteButton) deleteTeacher(deleteButton.dataset.guruDelete);
+  });
+
+  loadData();
+}

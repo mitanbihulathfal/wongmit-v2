@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./assets/styles.css">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script type="module" src="./js/app.js"></script>
 </head>
 <body class="min-h-screen bg-[#f3f6fa] text-[#172a43] antialiased">
@@ -105,47 +106,53 @@
   </main>
 
   <div id="appView" class="app-layout" hidden>
-    <aside class="desktop-sidebar">
+    <aside id="appSidebar" class="desktop-sidebar" aria-label="Navigasi WONG MIT">
       <a class="brand-lockup sidebar-brand" href="./" aria-label="WONG MIT dashboard">
         <img class="app-logo sidebar-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
       </a>
+      <div class="sidebar-title"><strong>WONG MIT</strong><span>Website ONline Guru</span></div>
       <p class="nav-caption">MENU UTAMA</p>
       <nav class="primary-nav" aria-label="Navigasi utama">
         <button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
+        <button class="nav-link" type="button" data-page="guru"><span class="nav-icon" aria-hidden="true">♙</span>Guru</button>
+        <button class="nav-link" type="button" data-page="kelas"><span class="nav-icon" aria-hidden="true">▦</span>Kelas</button>
+        <button class="nav-link" type="button" data-page="siswa"><span class="nav-icon" aria-hidden="true">♙</span>Data Siswa</button>
+        <button class="nav-link" type="button" data-page="mapel"><span class="nav-icon" aria-hidden="true">▤</span>Mapel</button>
+        <button class="nav-link" type="button" data-page="gurumengajar"><span class="nav-icon" aria-hidden="true">⌘</span>Guru Mengajar</button>
         <button class="nav-link" type="button" data-page="absensi"><span class="nav-icon" aria-hidden="true">◷</span>Absensi</button>
         <button class="nav-link" type="button" data-page="rekap"><span class="nav-icon" aria-hidden="true">▤</span>Rekap</button>
         <button class="nav-link" type="button" data-page="pengaturan"><span class="nav-icon" aria-hidden="true">⚙</span>Pengaturan</button>
       </nav>
-      <div class="sidebar-school"><span class="school-dot" aria-hidden="true"></span><span>MIS Tanbihul Athfal</span></div>
+      <div class="sidebar-footer">
+        <div class="sidebar-school"><span class="school-dot" aria-hidden="true"></span><span>MIS Tanbihul Athfal</span></div>
+        <button id="sidebarLogoutButton" class="sidebar-logout" type="button" title="Keluar dari akun">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10m4-3 4-4-4-4m4 4H9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span>Keluar</span>
+        </button>
+      </div>
     </aside>
+    <button id="sidebarBackdrop" class="sidebar-backdrop" type="button" aria-label="Tutup menu" tabindex="-1"></button>
 
     <section class="app-main">
       <header class="topbar">
+        <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">≡</button>
         <div class="topbar-title">
-          <p class="topbar-kicker"><img class="app-logo topbar-app-logo" src="./assets/logo-wongmit.png" alt=""><span class="breadcrumb-divider">/</span><span id="currentPageLabel">Dashboard</span></p>
+          <p class="topbar-kicker">WONG MIT <span>/</span> <span id="currentPageLabel">Dashboard</span></p>
           <p id="schoolName" class="topbar-school">MIS Tanbihul Athfal</p>
         </div>
         <div class="topbar-actions">
-          <img class="school-logo topbar-school-badge" src="./assets/logo-mita.png" alt="Logo MIS Tanbihul Athfal" title="MIS Tanbihul Athfal">
+          <div class="header-clock" aria-label="Tanggal dan waktu WIB">
+            <span id="headerDate">--</span>
+            <strong id="headerTime">--:-- WIB</strong>
+          </div>
           <div class="user-summary">
             <span id="userInitial" class="user-avatar" aria-hidden="true">W</span>
             <span class="user-details"><strong id="userName">Pengguna</strong><small id="userRole">Guru</small></span>
           </div>
-          <button id="logoutButton" class="logout-button" type="button" title="Keluar dari akun">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10m4-3 4-4-4-4m4 4H9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <span>Keluar</span>
-          </button>
         </div>
       </header>
 
       <main id="pageContent" class="page-content" tabindex="-1"></main>
-
-      <nav class="mobile-nav" aria-label="Navigasi utama">
-        <button class="mobile-nav-link is-active" type="button" data-page="dashboard"><span aria-hidden="true">⌂</span><small>Beranda</small></button>
-        <button class="mobile-nav-link" type="button" data-page="absensi"><span aria-hidden="true">◷</span><small>Absensi</small></button>
-        <button class="mobile-nav-link" type="button" data-page="rekap"><span aria-hidden="true">▤</span><small>Rekap</small></button>
-        <button class="mobile-nav-link" type="button" data-page="pengaturan"><span aria-hidden="true">⚙</span><small>Pengaturan</small></button>
-      </nav>
     </section>
   </div>
 </body>

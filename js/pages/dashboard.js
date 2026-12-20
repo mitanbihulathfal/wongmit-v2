@@ -1,3 +1,13 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { db } from "../firebase-init.js";
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -8,40 +18,170 @@ function escapeHtml(value) {
   })[character]);
 }
 
-export function renderDashboard(profile) {
-  const displayName = escapeHtml(profile.displayName || "Guru").split(" ")[0];
-  return `
-    <section aria-labelledby="dashboardTitle">
-      <p class="page-eyebrow">RUANG KERJA</p>
-      <h1 id="dashboardTitle" class="page-title">Dashboard</h1>
-      <p class="page-description">Ringkasan aktivitas dan akses cepat untuk mendukung kegiatan sekolah.</p>
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
-      <div class="welcome-band">
-        <div class="welcome-copy">
-          <p class="welcome-kicker">WONG MIT · MIS TANBIHUL ATHFAL</p>
-          <h2>Selamat datang, ${displayName}.</h2>
-          <p>Ruang kerja digital Anda siap digunakan. Pilih menu untuk melanjutkan aktivitas.</p>
-        </div>
-        <span class="welcome-mark" aria-hidden="true">W</span>
+function greetingForHour(hour) {
+  if (hour >= 4 && hour < 11) return "Selamat Pagi";
+  if (hour >= 11 && hour < 15) return "Selamat Siang";
+  if (hour >= 15 && hour < 18) return "Selamat Sore";
+  return "Selamat Malam";
+}
+
+function roleLabels(profile) {
+  const roles = Array.isArray(profile.roles) && profile.roles.length
+    ? profile.roles
+    : [profile.role === "admin" ? "Admin" : "Guru"];
+  return roles.map((role) => String(role).trim()).filter(Boolean);
+}
+
+export function renderDashboard(profile) {
+  const displayName = escapeHtml(profile.displayName || "Guru");
+  const roles = roleLabels(profile).map((role) => `<span class="dashboard-role-badge">${escapeHtml(role)}</span>`).join("");
+  return `
+    <section class="dashboard-page" aria-labelledby="dashboardTitle">
+      <div class="dashboard-heading">
+        <div><p class="page-eyebrow">RUANG KERJA</p><h1 id="dashboardTitle" class="page-title">Dashboard</h1><p class="page-description">Ringkasan aktivitas dan akses cepat untuk mendukung kegiatan sekolah.</p></div>
+        <div class="dashboard-academic"><span><small>Tahun Ajaran</small><strong id="dashboardAcademicYear">-</strong></span><span><small>Semester</small><strong id="dashboardSemester">-</strong></span></div>
       </div>
+
+      <div class="dashboard-profile-card">
+        <div class="dashboard-profile-copy">
+          <p id="dashboardGreeting" class="dashboard-greeting">Selamat Datang</p>
+          <h2>${displayName}</h2>
+          <div class="dashboard-role-list">${roles || '<span class="dashboard-role-badge">Guru</span>'}</div>
+          <div class="dashboard-profile-details">
+            <span><small>Mengajar</small><strong id="dashboardTeachingClasses">Memuat...</strong></span>
+            <span><small>Wali Kelas</small><strong id="dashboardHomeroomClasses">Memuat...</strong></span>
+          </div>
+        </div>
+        <a class="dashboard-start-button" href="#absensi" data-page-link="absensi"><span aria-hidden="true">◷</span><span><strong>Mulai</strong><small>Absen</small></span></a>
+      </div>
+
+      <div class="dashboard-stat-grid">
+        <article class="dashboard-stat-card"><span class="dashboard-stat-icon" aria-hidden="true">♙</span><div><small>Siswa</small><strong id="dashboardStudentCount">-</strong></div></article>
+        <article class="dashboard-stat-card"><span class="dashboard-stat-icon" aria-hidden="true">♙</span><div><small>Guru</small><strong id="dashboardTeacherCount">-</strong></div></article>
+        <article class="dashboard-stat-card"><span class="dashboard-stat-icon" aria-hidden="true">▦</span><div><small>Kelas</small><strong id="dashboardClassCount">-</strong></div></article>
+        <article class="dashboard-stat-card dashboard-stat-card--attendance"><span class="dashboard-stat-icon" aria-hidden="true">✓</span><div><small>Diabsen Hari Ini</small><strong id="dashboardAttendanceProgress">-</strong></div></article>
+      </div>
+
+      <div class="dashboard-section-heading"><div><h2>Absensi Hari Ini</h2><p id="dashboardAttendanceDate"></p></div><span id="dashboardAttendanceStatus" class="master-count">Memuat progres...</span></div>
+      <div id="dashboardAttendanceList" class="dashboard-attendance-list"><div class="dashboard-empty">Memuat progres absensi...</div></div>
+      <p id="dashboardStatus" class="master-status" role="status" aria-live="polite"></p>
 
       <h2 class="dashboard-section-title">Akses cepat</h2>
       <div class="quick-links">
-        <a class="quick-link" href="#absensi" data-page-link="absensi">
-          <span class="quick-link-icon" aria-hidden="true">◷</span>
-          <span class="quick-link-text"><strong>Absensi</strong><small>Catat kehadiran kelas</small></span>
-          <span class="quick-link-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="quick-link" href="#rekap" data-page-link="rekap">
-          <span class="quick-link-icon" aria-hidden="true">▤</span>
-          <span class="quick-link-text"><strong>Rekap</strong><small>Lihat ringkasan kehadiran</small></span>
-          <span class="quick-link-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="quick-link" href="#pengaturan" data-page-link="pengaturan">
-          <span class="quick-link-icon" aria-hidden="true">⚙</span>
-          <span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span>
-          <span class="quick-link-arrow" aria-hidden="true">→</span>
-        </a>
+        <a class="quick-link" href="#absensi" data-page-link="absensi"><span class="quick-link-icon" aria-hidden="true">◷</span><span class="quick-link-text"><strong>Absensi</strong><small>Catat kehadiran kelas</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
+        <a class="quick-link" href="#rekap" data-page-link="rekap"><span class="quick-link-icon" aria-hidden="true">▤</span><span class="quick-link-text"><strong>Rekap</strong><small>Lihat ringkasan kehadiran</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
+        <a class="quick-link" href="#pengaturan" data-page-link="pengaturan"><span class="quick-link-icon" aria-hidden="true">⚙</span><span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
       </div>
     </section>`;
+}
+
+export function initDashboard(profile) {
+  const isAdmin = profile.role === "admin";
+  const statusLabel = document.querySelector("#dashboardStatus");
+  const greetingElement = document.querySelector("#dashboardGreeting");
+  const academicYearElement = document.querySelector("#dashboardAcademicYear");
+  const semesterElement = document.querySelector("#dashboardSemester");
+  const teachingElement = document.querySelector("#dashboardTeachingClasses");
+  const homeroomElement = document.querySelector("#dashboardHomeroomClasses");
+  const studentCountElement = document.querySelector("#dashboardStudentCount");
+  const teacherCountElement = document.querySelector("#dashboardTeacherCount");
+  const classCountElement = document.querySelector("#dashboardClassCount");
+  const attendanceProgressElement = document.querySelector("#dashboardAttendanceProgress");
+  const attendanceDateElement = document.querySelector("#dashboardAttendanceDate");
+  const attendanceStatusElement = document.querySelector("#dashboardAttendanceStatus");
+  const attendanceListElement = document.querySelector("#dashboardAttendanceList");
+
+  function setStatus(message, isError = false) {
+    statusLabel.textContent = message;
+    statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function formatToday() {
+    return new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    }).format(new Date());
+  }
+
+  async function loadDashboard() {
+    setStatus("Memuat dashboard...");
+    greetingElement.textContent = greetingForHour(new Date().getHours());
+    attendanceDateElement.textContent = formatToday();
+    try {
+      const [academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, assignmentSnapshot, attendanceSnapshot] = await Promise.all([
+        getDoc(doc(db, "settings", "academic")),
+        getDocs(collection(db, "students")),
+        getDocs(collection(db, "teachers")),
+        getDocs(collection(db, "classes")),
+        getDocs(collection(db, "teachingAssignments")),
+        getDocs(query(collection(db, "attendance"), where("date", "==", localDateString())))
+      ]);
+
+      const academicData = academicSnapshot.exists() ? academicSnapshot.data() : {};
+      academicYearElement.textContent = academicData.academicYear || "-";
+      semesterElement.textContent = academicData.semester || "-";
+
+      const activeStudents = studentSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
+      const activeTeachers = teacherSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
+      const activeClasses = classSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
+      const assignments = assignmentSnapshot.docs.map((snapshot) => {
+        const data = snapshot.data();
+        return { teacherId: data.teacherId || "", classId: data.classId || "", status: data.status || "Aktif" };
+      }).filter((item) => item.status === "Aktif");
+
+      const classNameById = new Map(activeClasses.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
+      const allowedClassIds = isAdmin
+        ? new Set(activeClasses.map((snapshot) => snapshot.id))
+        : new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
+
+      if (!isAdmin) {
+        activeClasses.forEach((snapshot) => {
+          if (snapshot.data().homeroomTeacherId === profile.teacherId) allowedClassIds.add(snapshot.id);
+        });
+      }
+
+      const teachingIds = new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
+      const homeroomIds = new Set(activeClasses.filter((snapshot) => snapshot.data().homeroomTeacherId === profile.teacherId).map((snapshot) => snapshot.id));
+      teachingElement.textContent = [...teachingIds].map((id) => classNameById.get(id) || id).join(", ") || "-";
+      homeroomElement.textContent = [...homeroomIds].map((id) => classNameById.get(id) || id).join(", ") || "-";
+
+      studentCountElement.textContent = activeStudents.length;
+      teacherCountElement.textContent = activeTeachers.filter((snapshot) => !((snapshot.data().roles || []).includes("Admin"))).length;
+      classCountElement.textContent = isAdmin ? activeClasses.length : allowedClassIds.size;
+
+      const attendedClassIds = new Set();
+      attendanceSnapshot.forEach((snapshot) => {
+        const classId = snapshot.data().classId;
+        if (classId && allowedClassIds.has(classId)) attendedClassIds.add(classId);
+      });
+      const totalAllowed = allowedClassIds.size;
+      attendanceProgressElement.textContent = `${attendedClassIds.size}/${totalAllowed}`;
+      attendanceStatusElement.textContent = totalAllowed ? `${Math.round((attendedClassIds.size / totalAllowed) * 100)}% selesai` : "Tidak ada kelas";
+
+      const attendanceRows = [...allowedClassIds].map((classId) => ({
+        classId,
+        name: classNameById.get(classId) || classId,
+        attended: attendedClassIds.has(classId)
+      })).sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
+      attendanceListElement.innerHTML = attendanceRows.length
+        ? attendanceRows.map((item) => `<div class="dashboard-attendance-row"><span><strong>${escapeHtml(item.name)}</strong><small>${item.attended ? "Sudah diabsen" : "Belum diabsen"}</small></span><span class="dashboard-attendance-state ${item.attended ? "is-done" : ""}">${item.attended ? "✓" : "•"}</span></div>`).join("")
+        : '<div class="dashboard-empty">Tidak ada kelas yang dapat ditampilkan.</div>';
+      setStatus("");
+    } catch (error) {
+      setStatus("Dashboard gagal dimuat. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    }
+  }
+
+  loadDashboard();
 }

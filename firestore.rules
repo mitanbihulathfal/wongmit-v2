@@ -21,22 +21,38 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return hasRole(['Admin']);
+      return hasRole(['admin', 'Admin']);
+    }
+
+    function isGuru() {
+      return hasRole([
+        'guru',
+        'Guru',
+        'Guru Mapel',
+        'Wali Kelas',
+        'Kepala Sekolah'
+      ]);
     }
 
     function canRecordAttendance() {
-      return hasRole([
-        'Admin',
-        'Kepala Sekolah',
-        'Wali Kelas',
-        'Guru Mapel'
-      ]);
+      return isAdmin() || isGuru();
+    }
+
+    function validUserProfile() {
+      return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah']
+        && request.resource.data.isActive is bool
+        && request.resource.data.username is string
+        && request.resource.data.displayName is string
+        && (!('teacherId' in request.resource.data)
+          || request.resource.data.teacherId == null
+          || request.resource.data.teacherId is string);
     }
 
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() && validUserProfile();
+      allow delete: if isAdmin();
     }
 
     match /settings/{settingId} {
