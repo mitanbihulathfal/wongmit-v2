@@ -10,6 +10,62 @@ import {
 import { db } from "../firebase-init.js";
 
 const DAYS = ["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const GM_IMPORT_HEADERS = ["Nama Guru", "Kelas", "Hari", "Mapel", "Status"];
+const BATCH_SIZE = 450;
+
+function normalizeText(value) {
+  return String(value ?? "").trim();
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    const next = text[index + 1];
+    if (character === '"') {
+      if (quoted && next === '"') {
+        field += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === "," && !quoted) {
+      row.push(field);
+      field = "";
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && next === "\n") index += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += character;
+    }
+  }
+  if (field || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((item) => item.some((value) => normalizeText(value)));
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function splitList(value) {
+  return normalizeText(value).split(/[;,]/).map((item) => normalizeText(item)).filter(Boolean);
+}
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -43,7 +99,7 @@ export function renderGuruMengajar(profile) {
     <section class="master-page" aria-labelledby="guruMengajarTitle">
       <div class="master-page-header">
         <div><p class="page-eyebrow">JADWAL PENGAJARAN</p><h1 id="guruMengajarTitle" class="page-title">Guru Mengajar</h1><p class="page-description">Atur guru, kelas, hari, dan mata pelajaran yang diajar.</p></div>
-        ${isAdmin ? '<button class="master-primary-button" type="button" data-gm-action="add"><span aria-hidden="true">+</span>Tambah Guru Mengajar</button>' : ""}
+        ${isAdmin ? '<div class="master-action-group"><button class="master-primary-button" type="button" data-gm-action="add"><span aria-hidden="true">+</span>Tambah Guru Mengajar</button><button class="master-secondary-button" type="button" data-gm-action="import"><span aria-hidden="true">⇩</span>Import Massal</button></div>' : ""}
       </div>
       <div class="master-toolbar">
         <label class="master-search"><span class="sr-only">Cari guru mengajar</span><input id="gmSearch" type="search" placeholder="Cari guru, kelas, hari, atau mapel..." autocomplete="off"></label>
@@ -66,6 +122,20 @@ export function renderGuruMengajar(profile) {
         </div>
         <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-gm-action="close">Batal</button><button id="gmSubmitButton" class="master-primary-button" type="submit">Simpan</button></div>
       </form>
+    </dialog>
+
+    <dialog id="gmImportDialog" class="master-dialog master-dialog-wide">
+      <div class="master-dialog-form">
+        <div class="master-dialog-header"><div><p class="page-eyebrow">IMPORT MASSAL</p><h2>Import Guru Mengajar</h2></div><button class="master-icon-button" type="button" data-gm-action="close-import" aria-label="Tutup">×</button></div>
+        <div class="master-dialog-body">
+          <button id="gmTemplateButton" class="master-secondary-button" type="button">Download Template Excel (.xlsx)</button>
+          <label class="master-field"><span>Unggah CSV/XLS/XLSX</span><input id="gmImportFile" type="file" accept=".csv,.xls,.xlsx"></label>
+          <label class="master-field"><span>Atau tempel CSV</span><textarea id="gmPasteCsv" rows="7" placeholder="Nama Guru,Kelas,Hari,Mapel,Status"></textarea><small>Contoh 1 baris: Fiyadillah Jazuli,6A,Senin,Matematika;IPAS,Aktif</small><small>Hari dan Mapel dapat dipisahkan titik koma (;) atau koma (,).</small></label>
+          <div id="gmImportPreview" class="master-import-preview"><span>Preview akan muncul setelah file atau CSV diproses.</span></div>
+          <div id="gmImportReport" class="master-import-preview" hidden></div>
+        </div>
+        <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-gm-action="close-import">Batal</button><button id="gmImportButton" class="master-primary-button" type="button" disabled>Import Jadwal</button></div>
+      </div>
     </dialog>`;
 }
 
@@ -76,6 +146,7 @@ export function initGuruMengajar(profile) {
   const countLabel = document.querySelector("#gmCount");
   const statusLabel = document.querySelector("#gmStatusMessage");
   const dialog = document.querySelector("#gmDialog");
+  const importDialog = document.querySelector("#gmImportDialog");
   const form = document.querySelector("#gmForm");
   const editKeyInput = document.querySelector("#gmEditKey");
   const teacherInput = document.querySelector("#gmTeacher");
@@ -84,7 +155,15 @@ export function initGuruMengajar(profile) {
   const subjectContainer = document.querySelector("#gmSubjects");
   const statusInput = document.querySelector("#gmStatus");
   const submitButton = document.querySelector("#gmSubmitButton");
+  const importFile = document.querySelector("#gmImportFile");
+  const pasteCsv = document.querySelector("#gmPasteCsv");
+  const importPreview = document.querySelector("#gmImportPreview");
+  const importReport = document.querySelector("#gmImportReport");
+  const importButton = document.querySelector("#gmImportButton");
+  const templateButton = document.querySelector("#gmTemplateButton");
   let assignments = [];
+  let importRows = [];
+  let importValidationErrors = 0;
   let teachers = [];
   let classes = [];
   let subjects = [];
@@ -92,6 +171,155 @@ export function initGuruMengajar(profile) {
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
     statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function findByName(items, name) {
+    const normalizedName = normalizeText(name).toLowerCase();
+    return items.find((item) => normalizeText(item.name).toLowerCase() === normalizedName);
+  }
+
+  function validateImportRows(rows) {
+    if (!rows.length) throw new Error("Tidak ada data untuk dipreview.");
+    const firstRow = rows[0].slice(0, 5).map((value) => normalizeText(value).toLowerCase());
+    const hasHeader = firstRow.join("|") === GM_IMPORT_HEADERS.map((value) => value.toLowerCase()).join("|");
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    if (!dataRows.length) throw new Error("Tidak ada baris guru mengajar setelah header.");
+
+    const valid = [];
+    const errors = [];
+    dataRows.forEach((row, index) => {
+      const teacher = findByName(teachers, row[0]);
+      const classData = findByName(classes, row[1]);
+      const days = splitList(row[2]).map((day) => DAYS.find((option) => option.toLowerCase() === day.toLowerCase())).filter(Boolean);
+      const subjectRaw = row.length > 5 ? row.slice(3, -1).join(",") : row[3];
+      const subjectNames = splitList(subjectRaw);
+      const subjectIds = subjectNames.map((name) => findByName(subjects, name)?.id).filter(Boolean);
+      const statusRaw = normalizeText(row[row.length - 1]).replace(/[.\s]+$/g, "");
+      const status = ["Aktif", "Nonaktif"].find((option) => option.toLowerCase() === statusRaw.toLowerCase()) || "";
+      const rowErrors = [];
+      if (!teacher) rowErrors.push("Nama Guru tidak ditemukan");
+      if (!classData) rowErrors.push("Kelas tidak ditemukan");
+      if (!days.length) rowErrors.push("Hari tidak valid");
+      if (!subjectIds.length) rowErrors.push("Mapel tidak ditemukan");
+      if (subjectIds.length !== subjectNames.length) rowErrors.push("Ada Mapel yang tidak ditemukan");
+      if (!status) rowErrors.push("Status harus Aktif atau Nonaktif");
+      if (rowErrors.length) {
+        errors.push({ row: hasHeader ? index + 2 : index + 1, message: rowErrors.join(", ") });
+      } else {
+        valid.push({ teacherId: teacher.id, classId: classData.id, days, subjectIds, status });
+      }
+    });
+    return { valid, errors };
+  }
+
+  function showImportPreview(rows) {
+    try {
+      const result = validateImportRows(rows);
+      importRows = result.valid;
+      importValidationErrors = result.errors.length;
+      importButton.disabled = !importRows.length;
+      importPreview.innerHTML = `<strong>${result.valid.length} valid</strong> · ${result.errors.length} error<br>${result.errors.slice(0, 6).map((item) => `Baris ${item.row}: ${escapeHtml(item.message)}`).join("<br>")}`;
+    } catch (error) {
+      importRows = [];
+      importValidationErrors = 1;
+      importButton.disabled = true;
+      importPreview.innerHTML = escapeHtml(error.message);
+    }
+  }
+
+  async function readImportFile(file) {
+    if (!file) return;
+    const extension = file.name.toLowerCase().split(".").pop();
+    if (extension === "csv") {
+      showImportPreview(parseCsv(await file.text()));
+      return;
+    }
+    if (!window.XLSX) {
+      importPreview.textContent = "Parser Excel belum tersedia. Gunakan CSV atau muat ulang halaman.";
+      importButton.disabled = true;
+      return;
+    }
+    const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    showImportPreview(window.XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false, raw: false }));
+  }
+
+  function downloadTemplate() {
+    if (!window.XLSX) {
+      importPreview.textContent = "Parser Excel belum tersedia. Muat ulang halaman lalu coba lagi.";
+      return;
+    }
+    const sheet = window.XLSX.utils.aoa_to_sheet([
+      GM_IMPORT_HEADERS,
+      ["Fiyadillah Jazuli", "6A", "Senin", "Matematika;IPAS", "Aktif"]
+    ]);
+    sheet["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 28 }, { wch: 12 }];
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Guru Mengajar");
+    const output = window.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "TEMPLATE_IMPORT_GURU_MENGAJAR.xlsx");
+  }
+
+  async function importAssignments() {
+    if (!importRows.length) return;
+    importButton.disabled = true;
+    importButton.textContent = "Mengimpor...";
+    let success = 0;
+    let skipped = 0;
+    let failed = importValidationErrors;
+    try {
+      const existing = new Set(assignments.map((item) => `${item.teacherId}|${item.classId}|${item.day}|${item.subjectId}`));
+      const operations = [];
+      importRows.forEach((item) => {
+        let hasNew = false;
+        item.days.forEach((day) => {
+          item.subjectIds.forEach((subjectId) => {
+            const key = `${item.teacherId}|${item.classId}|${day}|${subjectId}`;
+            if (existing.has(key)) return;
+            existing.add(key);
+            hasNew = true;
+            operations.push({
+              teacherId: item.teacherId,
+              classId: item.classId,
+              day,
+              subjectId,
+              status: item.status
+            });
+          });
+        });
+        if (hasNew) success += 1;
+        else skipped += 1;
+      });
+
+      for (let offset = 0; offset < operations.length; offset += BATCH_SIZE) {
+        const batch = writeBatch(db);
+        const chunk = operations.slice(offset, offset + BATCH_SIZE);
+        chunk.forEach((item) => {
+          const id = `${assignmentKey(item.teacherId, item.classId, item.day)}__${assignmentKey(item.subjectId, "", "")}`;
+          batch.set(doc(db, "teachingAssignments", id), {
+            teacherId: item.teacherId,
+            classId: item.classId,
+            subjectId: item.subjectId,
+            days: [item.day],
+            status: item.status,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        });
+        await batch.commit();
+      }
+      await loadData();
+      importReport.hidden = false;
+      importReport.innerHTML = `<strong>Berhasil ${success}</strong> · Dilewati ${skipped} · Gagal ${failed}`;
+      setStatus(`Import guru mengajar selesai: ${success} berhasil, ${skipped} dilewati, ${failed} gagal.`);
+    } catch (error) {
+      failed = importValidationErrors + importRows.length - success - skipped;
+      setStatus(`Import guru mengajar selesai: ${success} berhasil, ${skipped} dilewati, ${failed} gagal.`, true);
+      console.error(error);
+    } finally {
+      importButton.disabled = false;
+      importButton.textContent = "Import Jadwal";
+    }
   }
 
   function teacherName(id) {
@@ -260,11 +488,31 @@ export function initGuruMengajar(profile) {
 
   searchInput.addEventListener("input", renderRows);
   form.addEventListener("submit", saveAssignment);
+  importFile.addEventListener("change", () => readImportFile(importFile.files[0]).catch((error) => {
+    importPreview.textContent = error.message;
+    importButton.disabled = true;
+  }));
+  pasteCsv.addEventListener("input", () => showImportPreview(parseCsv(pasteCsv.value)));
+  templateButton.addEventListener("click", downloadTemplate);
+  importButton.addEventListener("click", importAssignments);
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  importDialog.addEventListener("click", (event) => { if (event.target === importDialog) importDialog.close(); });
   document.querySelectorAll("[data-gm-action]").forEach((button) => {
     button.addEventListener("click", () => {
       if (button.dataset.gmAction === "add") openDialog();
       if (button.dataset.gmAction === "close") dialog.close();
+      if (button.dataset.gmAction === "import") {
+        importFile.value = "";
+        pasteCsv.value = "";
+        importRows = [];
+        importValidationErrors = 0;
+        importPreview.textContent = "Preview akan muncul setelah file atau CSV diproses.";
+        importReport.hidden = true;
+        importButton.disabled = true;
+        importButton.textContent = "Import Jadwal";
+        importDialog.showModal();
+      }
+      if (button.dataset.gmAction === "close-import") importDialog.close();
     });
   });
   tableBody.addEventListener("click", (event) => {

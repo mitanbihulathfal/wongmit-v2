@@ -126,8 +126,36 @@ export function initKelas(profile) {
     </tr>`).join("");
   }
 
-  function renderTeacherOptions() {
-    homeroomSelect.innerHTML = '<option value="">Pilih Wali Kelas</option>' + teachers
+  function teacherRoles(teacher) {
+    const roles = [
+      ...teacher.roles,
+      ...teacher.legacyRoles,
+      teacher.role,
+      teacher.legacyRole
+    ];
+    return roles
+      .flatMap((role) => String(role || "").split(/[;,]/))
+      .map((role) => String(role || "").trim())
+      .filter(Boolean);
+  }
+
+  function isHomeroomTeacher(teacher) {
+    const hasRole = teacherRoles(teacher).some((role) => {
+      const normalizedRole = role.toLowerCase().replace(/\s+/g, "");
+      return normalizedRole === "walikelas";
+    });
+    return String(teacher.status).trim().toLowerCase() === "aktif" && hasRole;
+  }
+
+  function renderTeacherOptions(currentTeacherId = "") {
+    const eligibleTeachers = teachers.filter(isHomeroomTeacher);
+    const currentTeacher = teachers.find((teacher) => teacher.id === currentTeacherId);
+    const options = currentTeacher && !eligibleTeachers.some((teacher) => teacher.id === currentTeacherId)
+      ? [...eligibleTeachers, currentTeacher]
+      : eligibleTeachers;
+
+    homeroomSelect.innerHTML = '<option value="">Pilih Wali Kelas</option>' + options
+      .sort((a, b) => a.name.localeCompare(b.name))
       .map((teacher) => `<option value="${escapeHtml(teacher.id)}">${escapeHtml(teacher.name)}</option>`)
       .join("");
   }
@@ -140,10 +168,18 @@ export function initKelas(profile) {
         getDocs(collection(db, "teachers"))
       ]);
       classes = classSnapshot.docs.map(normalizeClass).sort((a, b) => a.name.localeCompare(b.name));
-      teachers = teacherSnapshot.docs.map((snapshot) => ({
-        id: snapshot.id,
-        name: snapshot.data().name || snapshot.id
-      })).sort((a, b) => a.name.localeCompare(b.name));
+      teachers = teacherSnapshot.docs.map((snapshot) => {
+        const data = snapshot.data();
+        return {
+          id: snapshot.id,
+          name: data.name || snapshot.id,
+          status: data.status || "Aktif",
+          roles: Array.isArray(data.roles) ? data.roles : [],
+          role: typeof data.role === "string" ? data.role : "",
+          legacyRoles: Array.isArray(data.legacy?.roles) ? data.legacy.roles : [],
+          legacyRole: typeof data.legacy?.role === "string" ? data.legacy.role : ""
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name));
       renderTeacherOptions();
       renderRows();
       setStatus("");
@@ -155,6 +191,7 @@ export function initKelas(profile) {
 
   function openDialog(item = null) {
     form.reset();
+    renderTeacherOptions(item?.homeroomTeacherId || "");
     idInput.value = item?.id || "";
     idInput.readOnly = Boolean(item);
     nameInput.value = item?.name || "";
