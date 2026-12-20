@@ -225,6 +225,10 @@ button { cursor: pointer; }
 .master-role-fieldset input { accent-color: var(--blue); height: 16px; width: 16px; }
 .master-form-note { background: #f3f6fa; border-left: 3px solid var(--gold); color: #66768b; font-size: 11px; line-height: 1.6; margin: 0; padding: 11px 12px; }
 .master-import-preview { background: #f3f6fa; border: 1px solid #dce3ed; border-radius: 6px; color: #607189; font-size: 12px; line-height: 1.7; max-height: 180px; min-height: 58px; overflow-y: auto; padding: 11px 12px; }
+.guru-import-progress { background: #f3f6fa; border: 1px solid #dce3ed; border-radius: 6px; padding: 10px 12px; }
+.guru-import-progress-text { align-items: center; color: #607189; display: flex; font-size: 11px; justify-content: space-between; margin-bottom: 8px; }
+.guru-import-progress progress { accent-color: var(--blue); height: 8px; width: 100%; }
+.guru-import-report { background: #eef4fb; border-left: 3px solid var(--blue); border-radius: 4px; color: #52647a; font-size: 11px; line-height: 1.6; padding: 9px 11px; }
 .master-dialog-footer { border-top: 1px solid #dce4ed; display: flex; gap: 10px; justify-content: flex-end; padding: 15px 22px 20px; }
 
 .settings-grid { display: grid; gap: 14px; margin-top: 26px; }
@@ -234,6 +238,8 @@ button { cursor: pointer; }
 .settings-card-header h2 { font-family: "Manrope", sans-serif; font-size: 17px; letter-spacing: 0; margin: 0; }
 .settings-card-header p { color: #738096; font-size: 11px; line-height: 1.5; margin: 4px 0 0; }
 .settings-form { display: grid; gap: 15px; margin-top: 18px; }
+.settings-form-status { background: #eef4fb; border-left: 3px solid var(--blue); border-radius: 4px; color: #52647a; font-size: 11px; line-height: 1.5; margin: 0; padding: 8px 10px; }
+.settings-form-status.is-error { background: #fbefed; border-left-color: var(--red); color: #81362f; }
 .settings-holiday-fieldset { border: 1px solid #dce3ed; border-radius: 6px; display: grid; gap: 9px; margin: 0; padding: 12px; }
 .settings-holiday-fieldset legend { color: #40536b; font-size: 12px; font-weight: 700; padding: 0 5px; }
 .settings-holiday-fieldset div { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -29,6 +29,17 @@ function normalizeText(value) {
   return String(value ?? "").trim();
 }
 
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 function normalizeDate(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
@@ -147,8 +158,9 @@ export function renderSiswa(profile) {
       <div class="master-dialog-form">
         <div class="master-dialog-header"><div><p class="page-eyebrow">IMPORT MASSAL</p><h2>Import Data Siswa</h2></div><button class="master-icon-button" type="button" data-siswa-action="close-import" aria-label="Tutup">×</button></div>
         <div class="master-dialog-body">
+          <button id="siswaTemplateButton" class="master-secondary-button" type="button">Download Template Excel (.xlsx)</button>
           <label class="master-field"><span>Unggah CSV/XLS/XLSX</span><input id="siswaImportFile" type="file" accept=".csv,.xls,.xlsx"></label>
-          <label class="master-field"><span>Atau tempel CSV</span><textarea id="siswaPasteCsv" rows="7" placeholder="ID,NISN,Nama Siswa,JK,Tempat Lahir,Tanggal Lahir,Kelas,Status"></textarea><small>Gunakan koma sebagai pemisah dan tanda kutip untuk nilai yang mengandung koma.</small></label>
+          <label class="master-field"><span>Atau tempel CSV</span><textarea id="siswaPasteCsv" rows="7" placeholder="ID,NISN,Nama Siswa,JK,Tempat Lahir,Tanggal Lahir,Kelas,Status"></textarea><small>Contoh 1 baris: S001,0012345678,Contoh Siswa,L,Jakarta,02/01/2020,Nama Kelas,Aktif</small><small>Header boleh disertakan atau dihapus. Gunakan koma sebagai pemisah dan tanda kutip untuk nilai yang mengandung koma.</small></label>
           <div id="siswaImportPreview" class="master-import-preview"><span>Preview akan muncul setelah file atau CSV diproses.</span></div>
         </div>
         <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-siswa-action="close-import">Batal</button><button id="siswaImportButton" class="master-primary-button" type="button" disabled>Import</button></div>
@@ -180,6 +192,7 @@ export function initSiswa(profile) {
   const pasteCsv = document.querySelector("#siswaPasteCsv");
   const importPreview = document.querySelector("#siswaImportPreview");
   const importButton = document.querySelector("#siswaImportButton");
+  const templateButton = document.querySelector("#siswaTemplateButton");
   let students = [];
   let classes = [];
   let importRows = [];
@@ -326,9 +339,11 @@ export function initSiswa(profile) {
   }
 
   function validateImportRows(rows) {
-    if (!rows.length || rows[0].length < 8 || rows[0].slice(0, 8).join("|") !== IMPORT_HEADERS.join("|")) {
-      throw new Error("Header CSV/XLSX tidak sesuai. Gunakan: ID, NISN, Nama Siswa, JK, Tempat Lahir, Tanggal Lahir, Kelas, Status.");
-    }
+    if (!rows.length) throw new Error("Tidak ada data untuk dipreview.");
+    const firstRow = rows[0].slice(0, 8).map((value) => normalizeText(value).toLowerCase());
+    const hasHeader = firstRow.join("|") === IMPORT_HEADERS.map((value) => value.toLowerCase()).join("|");
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    if (!dataRows.length) throw new Error("Tidak ada baris siswa setelah header.");
     const classLookup = new Map();
     classes.forEach((item) => {
       classLookup.set(item.id.toLowerCase(), item.id);
@@ -340,7 +355,7 @@ export function initSiswa(profile) {
     const inputNisn = new Set();
     const valid = [];
     const errors = [];
-    rows.slice(1).forEach((row, index) => {
+    dataRows.forEach((row, index) => {
       const id = normalizeText(row[0]);
       const nisn = normalizeText(row[1]);
       const name = normalizeText(row[2]);
@@ -348,13 +363,13 @@ export function initSiswa(profile) {
       const birthPlace = normalizeText(row[4]);
       const birthDate = normalizeDate(row[5]);
       const classId = classLookup.get(normalizeText(row[6]).toLowerCase()) || "";
-      const status = normalizeText(row[7]);
+      const status = normalizeText(row[7]).replace(/[.\s]+$/g, "");
       const rowErrors = [];
       if (!id || !nisn || !name || !classId || !birthDate || !["L", "P"].includes(gender) || !STATUS_OPTIONS.includes(status)) rowErrors.push("field wajib/format tidak valid");
       if (existingIds.has(id) || inputIds.has(id)) rowErrors.push("ID duplikat");
       if (existingNisn.has(nisn) || inputNisn.has(nisn)) rowErrors.push("NISN duplikat");
       if (rowErrors.length) {
-        errors.push({ row: index + 2, message: rowErrors.join(", ") });
+        errors.push({ row: hasHeader ? index + 2 : index + 1, message: rowErrors.join(", ") });
       } else {
         valid.push({ id, nisn, name, gender, birthPlace, birthDate, classId, status });
         inputIds.add(id);
@@ -392,6 +407,26 @@ export function initSiswa(profile) {
     const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
     showImportPreview(window.XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false, raw: false, dateNF: "yyyy-mm-dd" }));
+  }
+
+  function downloadTemplate() {
+    if (!window.XLSX) {
+      importPreview.textContent = "Parser Excel belum tersedia. Muat ulang halaman lalu coba lagi.";
+      return;
+    }
+    const exampleClass = classes[0]?.name || "Nama Kelas";
+    const sheet = window.XLSX.utils.aoa_to_sheet([
+      IMPORT_HEADERS,
+      ["S001", "0012345678", "Contoh Siswa", "L", "Jakarta", "02/01/2020", exampleClass, "Aktif"]
+    ]);
+    sheet["!cols"] = [
+      { wch: 12 }, { wch: 16 }, { wch: 24 }, { wch: 8 },
+      { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 12 }
+    ];
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Data Siswa");
+    const output = window.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "TEMPLATE_IMPORT_SISWA.xlsx");
   }
 
   async function importStudents() {
@@ -442,6 +477,7 @@ export function initSiswa(profile) {
     importButton.disabled = true;
   }));
   pasteCsv.addEventListener("input", () => showImportPreview(parseCsv(pasteCsv.value)));
+  templateButton.addEventListener("click", downloadTemplate);
   importButton.addEventListener("click", importStudents);
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   importDialog.addEventListener("click", (event) => { if (event.target === importDialog) importDialog.close(); });

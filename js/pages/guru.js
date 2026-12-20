@@ -25,7 +25,70 @@ function escapeHtml(value) {
 }
 
 const ROLE_OPTIONS = ["Admin", "Kepala Sekolah", "Wali Kelas", "Guru Mapel"];
+const GURU_IMPORT_HEADERS = ["Nama Guru", "Username", "Password", "Peran", "Status"];
 const USERNAME_PATTERN = /^[a-z0-9._-]{1,64}$/i;
+
+function normalizeText(value) {
+  return String(value ?? "").trim();
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    const next = text[index + 1];
+    if (character === '"') {
+      if (quoted && next === '"') {
+        field += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === "," && !quoted) {
+      row.push(field);
+      field = "";
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && next === "\n") index += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += character;
+    }
+  }
+  if (field || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((item) => item.some((value) => normalizeText(value)));
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function parseRoles(value) {
+  return normalizeText(value)
+    .split(/[;,]/)
+    .map((role) => ROLE_OPTIONS.find((option) => option.toLowerCase() === normalizeText(role).toLowerCase()))
+    .filter(Boolean);
+}
+
+function normalizeStatus(value) {
+  const status = normalizeText(value).replace(/[.\s]+$/g, "");
+  return ["Aktif", "Nonaktif"].find((option) => option.toLowerCase() === status.toLowerCase()) || "";
+}
 
 function roleLabel(role) {
   const normalized = String(role || "").trim().toLowerCase();
@@ -48,7 +111,7 @@ function normalizeTeacher(docSnapshot) {
 }
 
 function normalizeUsername(username) {
-  const normalized = username.trim().toLowerCase();
+  const normalized = normalizeText(username).toLowerCase();
   if (!USERNAME_PATTERN.test(normalized)) {
     throw new Error("Username hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung tanpa spasi.");
   }
@@ -85,7 +148,7 @@ export function renderGuru(profile) {
           <h1 id="guruTitle" class="page-title">Data Guru</h1>
           <p class="page-description">Kelola identitas guru dan status keaktifan. Akun login tetap dikelola melalui Firebase Authentication dan profil users/{uid}.</p>
         </div>
-        ${isAdmin ? '<button class="master-primary-button" type="button" data-guru-action="add"><span aria-hidden="true">+</span>Tambah Guru</button>' : ""}
+        ${isAdmin ? '<div class="master-action-group"><button class="master-primary-button" type="button" data-guru-action="add"><span aria-hidden="true">+</span>Tambah Guru</button><button class="master-secondary-button" type="button" data-guru-action="import"><span aria-hidden="true">⇩</span>Import Massal</button></div>' : ""}
       </div>
 
       <div class="master-toolbar">
@@ -131,6 +194,30 @@ export function renderGuru(profile) {
           <button id="guruSubmitButton" class="master-primary-button" type="submit">Simpan</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="guruImportDialog" class="master-dialog master-dialog-wide">
+      <div class="master-dialog-form">
+        <div class="master-dialog-header">
+          <div><p class="page-eyebrow">IMPORT MASSAL</p><h2>Import Data Guru</h2></div>
+          <button class="master-icon-button" type="button" data-guru-action="close-import" aria-label="Tutup">×</button>
+        </div>
+        <div class="master-dialog-body">
+          <button id="guruTemplateButton" class="master-secondary-button" type="button">Download Template Excel (.xlsx)</button>
+          <label class="master-field"><span>Unggah CSV/XLS/XLSX</span><input id="guruImportFile" type="file" accept=".csv,.xls,.xlsx"></label>
+          <label class="master-field"><span>Atau tempel CSV</span><textarea id="guruPasteCsv" rows="7" placeholder="Nama Guru,Username,Password,Peran,Status"></textarea><small>Contoh 1 baris: Contoh Guru,contohguru,rahasia123,Wali Kelas;Guru Mapel,Aktif</small><small>Header boleh disertakan atau dihapus. Peran dipisahkan titik koma (;) atau koma (,).</small></label>
+          <div id="guruImportPreview" class="master-import-preview"><span>Preview akan muncul setelah file atau CSV diproses.</span></div>
+          <div id="guruImportProgressArea" class="guru-import-progress" hidden>
+            <div class="guru-import-progress-text"><span id="guruImportProgressText">Menyiapkan import...</span><strong id="guruImportProgressPercent">0%</strong></div>
+            <progress id="guruImportProgress" max="100" value="0"></progress>
+          </div>
+          <div id="guruImportReport" class="guru-import-report" hidden></div>
+        </div>
+        <div class="master-dialog-footer">
+          <button class="master-secondary-button" type="button" data-guru-action="close-import">Batal</button>
+          <button id="guruImportButton" class="master-primary-button" type="button" disabled>Import Guru</button>
+        </div>
+      </div>
     </dialog>`;
 }
 
@@ -141,6 +228,7 @@ export function initGuru(profile) {
   const countLabel = document.querySelector("#guruCount");
   const statusLabel = document.querySelector("#guruStatusMessage");
   const dialog = document.querySelector("#guruDialog");
+  const importDialog = document.querySelector("#guruImportDialog");
   const form = document.querySelector("#guruForm");
   const docIdInput = document.querySelector("#guruDocId");
   const nameInput = document.querySelector("#guruName");
@@ -149,12 +237,210 @@ export function initGuru(profile) {
   const passwordHint = document.querySelector("#guruPasswordHint");
   const statusInput = document.querySelector("#guruStatus");
   const submitButton = document.querySelector("#guruSubmitButton");
+  const importFile = document.querySelector("#guruImportFile");
+  const pasteCsv = document.querySelector("#guruPasteCsv");
+  const importPreview = document.querySelector("#guruImportPreview");
+  const importButton = document.querySelector("#guruImportButton");
+  const templateButton = document.querySelector("#guruTemplateButton");
+  const importProgressArea = document.querySelector("#guruImportProgressArea");
+  const importProgress = document.querySelector("#guruImportProgress");
+  const importProgressText = document.querySelector("#guruImportProgressText");
+  const importProgressPercent = document.querySelector("#guruImportProgressPercent");
+  const importReport = document.querySelector("#guruImportReport");
   let teachers = [];
   let accountsByTeacher = new Map();
+  let importRows = [];
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
     statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function setImportProgress(current, total) {
+    const percent = total ? Math.round((current / total) * 100) : 0;
+    importProgressArea.hidden = false;
+    importProgress.value = percent;
+    importProgressPercent.textContent = `${percent}%`;
+    importProgressText.textContent = current === total
+      ? `Selesai memproses ${total} guru.`
+      : `Memproses ${current + 1} dari ${total} guru...`;
+  }
+
+  function validateImportRows(rows) {
+    if (!rows.length) throw new Error("Tidak ada data untuk dipreview.");
+    const firstRow = rows[0].slice(0, 5).map((value) => normalizeText(value).toLowerCase());
+    const hasHeader = firstRow.join("|") === GURU_IMPORT_HEADERS.map((value) => value.toLowerCase()).join("|");
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    if (!dataRows.length) throw new Error("Tidak ada baris guru setelah header.");
+
+    const valid = [];
+    const errors = [];
+    const inputUsernames = new Set();
+    dataRows.forEach((row, index) => {
+      const name = normalizeText(row[0]);
+      const usernameRaw = normalizeText(row[1]);
+      const password = normalizeText(row[2]);
+      const rolesRaw = row.length > 5 ? row.slice(3, -1).join(",") : row[3];
+      const roles = parseRoles(rolesRaw);
+      const status = normalizeStatus(row[row.length - 1]);
+      const rowErrors = [];
+      let username = "";
+      try {
+        username = normalizeUsername(usernameRaw);
+      } catch (error) {
+        rowErrors.push(error.message);
+      }
+      if (!name) rowErrors.push("Nama Guru wajib diisi");
+      if (password.length < 6) rowErrors.push("Password minimal 6 karakter");
+      if (!roles.length) rowErrors.push("Peran tidak valid");
+      if (!status) rowErrors.push("Status harus Aktif atau Nonaktif");
+      if (username && inputUsernames.has(username)) rowErrors.push("Username duplikat dalam data import");
+      if (rowErrors.length) {
+        errors.push({ row: hasHeader ? index + 2 : index + 1, message: rowErrors.join(", ") });
+      } else {
+        valid.push({ name, username, password, roles, status });
+        inputUsernames.add(username);
+      }
+    });
+    return { valid, errors };
+  }
+
+  function showImportPreview(rows) {
+    try {
+      const result = validateImportRows(rows);
+      importRows = result.valid;
+      importButton.disabled = !importRows.length;
+      importPreview.innerHTML = `<strong>${result.valid.length} valid</strong> · ${result.errors.length} error<br>${result.errors.slice(0, 6).map((item) => `Baris ${item.row}: ${escapeHtml(item.message)}`).join("<br>")}`;
+    } catch (error) {
+      importRows = [];
+      importButton.disabled = true;
+      importPreview.innerHTML = escapeHtml(error.message);
+    }
+  }
+
+  async function readImportFile(file) {
+    if (!file) return;
+    const extension = file.name.toLowerCase().split(".").pop();
+    if (extension === "csv") {
+      showImportPreview(parseCsv(await file.text()));
+      return;
+    }
+    if (!window.XLSX) {
+      importPreview.textContent = "Parser Excel belum tersedia. Gunakan CSV atau muat ulang halaman.";
+      importButton.disabled = true;
+      return;
+    }
+    const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    showImportPreview(window.XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false, raw: false }));
+  }
+
+  function downloadTemplate() {
+    if (!window.XLSX) {
+      importPreview.textContent = "Parser Excel belum tersedia. Muat ulang halaman lalu coba lagi.";
+      return;
+    }
+    const sheet = window.XLSX.utils.aoa_to_sheet([
+      GURU_IMPORT_HEADERS,
+      ["Contoh Guru", "contohguru", "rahasia123", "Wali Kelas;Guru Mapel", "Aktif"]
+    ]);
+    sheet["!cols"] = [{ wch: 24 }, { wch: 18 }, { wch: 16 }, { wch: 28 }, { wch: 12 }];
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Data Guru");
+    const output = window.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "TEMPLATE_IMPORT_GURU.xlsx");
+  }
+
+  async function importGuruRows() {
+    if (!importRows.length) return;
+    importButton.disabled = true;
+    importButton.textContent = "Mengimpor...";
+    importReport.hidden = true;
+    importProgressArea.hidden = false;
+    let success = 0;
+    let skipped = 0;
+    let failed = 0;
+    const failureDetails = [];
+
+    try {
+      const userSnapshot = await getDocs(collection(db, "users"));
+      const existingUsernames = new Set();
+      userSnapshot.forEach((userDoc) => {
+        const username = normalizeText(userDoc.data().username).toLowerCase();
+        if (username) existingUsernames.add(username);
+      });
+
+      await signOut(secondaryAuth).catch(() => {});
+      for (let index = 0; index < importRows.length; index += 1) {
+        const item = importRows[index];
+        setImportProgress(index, importRows.length);
+        if (existingUsernames.has(item.username)) {
+          skipped += 1;
+          failureDetails.push(`Baris ${index + 1}: username ${item.username} sudah digunakan.`);
+          continue;
+        }
+
+        try {
+          const credential = await createUserWithEmailAndPassword(
+            secondaryAuth,
+            `${item.username}@wongmit.local`,
+            item.password
+          );
+          const uid = credential.user.uid;
+          const teacherRef = doc(collection(db, "teachers"));
+          const batch = writeBatch(db);
+          batch.set(doc(db, "users", uid), {
+            displayName: item.name,
+            username: item.username,
+            role: primaryRole(item.roles),
+            roles: item.roles,
+            isActive: item.status === "Aktif",
+            teacherId: teacherRef.id,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          batch.set(teacherRef, {
+            name: item.name,
+            roles: item.roles,
+            status: item.status,
+            uid,
+            username: item.username,
+            legacy: { source: "wongmit-v2-import" },
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          try {
+            await batch.commit();
+            success += 1;
+            existingUsernames.add(item.username);
+          } catch (error) {
+            await secondaryAuth.currentUser?.delete().catch(() => {});
+            throw error;
+          }
+        } catch (error) {
+          if (error?.code === "auth/email-already-in-use") {
+            skipped += 1;
+            failureDetails.push(`Baris ${index + 1}: username ${item.username} sudah digunakan.`);
+          } else {
+            failed += 1;
+            failureDetails.push(`Baris ${index + 1}: ${error?.message || "gagal diproses"}`);
+          }
+        }
+      }
+
+      setImportProgress(importRows.length, importRows.length);
+      importReport.hidden = false;
+      importReport.innerHTML = `<strong>Berhasil ${success}</strong> · Dilewati ${skipped} · Gagal ${failed}${failureDetails.length ? `<br>${failureDetails.slice(0, 8).map((detail) => escapeHtml(detail)).join("<br>")}` : ""}`;
+      setStatus(`Import guru selesai: ${success} berhasil, ${skipped} dilewati, ${failed} gagal.`);
+      await loadData();
+    } catch (error) {
+      setStatus("Import guru gagal diproses. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    } finally {
+      await signOut(secondaryAuth).catch(() => {});
+      importButton.disabled = false;
+      importButton.textContent = "Import Guru";
+    }
   }
 
   function renderRows() {
@@ -366,14 +652,37 @@ export function initGuru(profile) {
 
   searchInput.addEventListener("input", renderRows);
   form.addEventListener("submit", saveTeacher);
+  importFile.addEventListener("change", () => readImportFile(importFile.files[0]).catch((error) => {
+    importPreview.textContent = error.message;
+    importButton.disabled = true;
+  }));
+  pasteCsv.addEventListener("input", () => showImportPreview(parseCsv(pasteCsv.value)));
+  templateButton.addEventListener("click", downloadTemplate);
+  importButton.addEventListener("click", importGuruRows);
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
+  });
+  importDialog.addEventListener("click", (event) => {
+    if (event.target === importDialog) importDialog.close();
   });
 
   document.querySelectorAll("[data-guru-action]").forEach((button) => {
     button.addEventListener("click", () => {
       if (button.dataset.guruAction === "add") openDialog();
       if (button.dataset.guruAction === "close") dialog.close();
+      if (button.dataset.guruAction === "import") {
+        importFile.value = "";
+        pasteCsv.value = "";
+        importRows = [];
+        importPreview.textContent = "Preview akan muncul setelah file atau CSV diproses.";
+        importReport.hidden = true;
+        importProgressArea.hidden = true;
+        importProgress.value = 0;
+        importButton.disabled = true;
+        importButton.textContent = "Import Guru";
+        importDialog.showModal();
+      }
+      if (button.dataset.guruAction === "close-import") importDialog.close();
     });
   });
 

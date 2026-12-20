@@ -71,21 +71,21 @@ export function renderPengaturan(profile) {
         <article class="settings-card">
           <div class="settings-card-header"><span aria-hidden="true">▦</span><div><h2>Akademik</h2><p>Tahun ajaran, semester, dan hari libur.</p></div></div>
           <form id="academicSettingsForm" class="settings-form">
-            <label class="master-field"><span>Tahun Ajaran</span><input id="academicYear" type="text" maxlength="20" placeholder="Contoh: 2026/2027" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>Semester</span><select id="academicSemester" ${isAdmin ? "" : "disabled"}><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label>
-            <fieldset class="settings-holiday-fieldset"><legend>Hari Libur</legend><div id="academicHolidays">${["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"].map((day) => `<label><input type="checkbox" value="${day}" ${isAdmin ? "" : "disabled"}> ${day}</label>`).join("")}</div></fieldset>
-            ${isAdmin ? '<button id="academicSaveButton" class="master-primary-button" type="submit">Simpan Akademik</button>' : ""}
+            <label class="master-field"><span>Tahun Ajaran</span><input id="academicYear" name="academicYear" type="text" maxlength="20" placeholder="Contoh: 2026/2027" ${isAdmin ? "" : "readonly"}></label>
+            <label class="master-field"><span>Semester</span><select id="academicSemester" name="academicSemester" ${isAdmin ? "" : "disabled"}><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label>
+            <fieldset class="settings-holiday-fieldset"><legend>Hari Libur</legend><div id="academicHolidays">${["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"].map((day) => `<label><input type="checkbox" name="academicHolidays" value="${day}" ${isAdmin ? "" : "disabled"}> ${day}</label>`).join("")}</div></fieldset>
+            ${isAdmin ? '<p id="academicFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="academicSaveButton" class="master-primary-button" type="submit">Simpan Akademik</button>' : ""}
           </form>
         </article>
 
         <article class="settings-card">
           <div class="settings-card-header"><span aria-hidden="true">⌂</span><div><h2>Identitas Madrasah</h2><p>Nama, kepala madrasah, dan NIP.</p></div></div>
           <form id="schoolSettingsForm" class="settings-form">
-            <label class="master-field"><span>Nama Madrasah</span><input id="schoolName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>Kepala Madrasah</span><input id="principalName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>NIP Kepala Madrasah</span><input id="principalNip" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>Logo Sekolah (URL)</span><input id="schoolLogoUrl" type="url" placeholder="https://..." ${isAdmin ? "" : "readonly"}></label>
-            ${isAdmin ? '<button id="schoolSaveButton" class="master-primary-button" type="submit">Simpan Identitas</button>' : ""}
+            <label class="master-field"><span>Nama Madrasah</span><input id="schoolName" name="schoolName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
+            <label class="master-field"><span>Kepala Madrasah</span><input id="principalName" name="principalName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
+            <label class="master-field"><span>NIP Kepala Madrasah</span><input id="principalNip" name="principalNip" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
+            <label class="master-field"><span>Logo Sekolah (URL)</span><input id="schoolLogoUrl" name="schoolLogoUrl" type="url" placeholder="https://..." ${isAdmin ? "" : "readonly"}></label>
+            ${isAdmin ? '<p id="schoolFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="schoolSaveButton" class="master-primary-button" type="submit">Simpan Identitas</button>' : ""}
           </form>
         </article>
 
@@ -102,6 +102,8 @@ export function renderPengaturan(profile) {
 export function initPengaturan(profile) {
   const isAdmin = profile.role === "admin";
   const statusLabel = document.querySelector("#pengaturanStatus");
+  const academicFormStatus = document.querySelector("#academicFormStatus");
+  const schoolFormStatus = document.querySelector("#schoolFormStatus");
   const academicForm = document.querySelector("#academicSettingsForm");
   const schoolForm = document.querySelector("#schoolSettingsForm");
   const academicYearInput = document.querySelector("#academicYear");
@@ -116,6 +118,22 @@ export function initPengaturan(profile) {
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
     statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function setFormStatus(element, message, isError = false) {
+    if (!element) return;
+    element.textContent = message;
+    element.classList.toggle("is-error", isError);
+  }
+
+  function firestoreErrorMessage(error, fallback) {
+    if (error?.code === "permission-denied") {
+      return "Akses ditolak Firestore. Pastikan akun Admin aktif dan rules sudah dipublikasikan.";
+    }
+    if (error?.code === "unavailable") {
+      return "Firestore sedang tidak tersedia. Periksa koneksi internet.";
+    }
+    return error?.message ? `${fallback} (${error.message})` : fallback;
   }
 
   async function loadSettings() {
@@ -154,6 +172,8 @@ export function initPengaturan(profile) {
     }
     const button = document.querySelector("#academicSaveButton");
     button.disabled = true;
+    button.textContent = "Menyimpan...";
+    setFormStatus(academicFormStatus, "Menyimpan pengaturan akademik...");
     try {
       await setDoc(doc(db, "settings", "academic"), {
         academicYear,
@@ -162,11 +182,15 @@ export function initPengaturan(profile) {
         updatedAt: serverTimestamp()
       }, { merge: true });
       setStatus("Pengaturan akademik berhasil disimpan.");
+      setFormStatus(academicFormStatus, "Pengaturan akademik berhasil disimpan.");
     } catch (error) {
-      setStatus("Pengaturan akademik gagal disimpan.", true);
+      const message = firestoreErrorMessage(error, "Pengaturan akademik gagal disimpan.");
+      setStatus(message, true);
+      setFormStatus(academicFormStatus, message, true);
       console.error(error);
     } finally {
       button.disabled = false;
+      button.textContent = "Simpan Akademik";
     }
   }
 
@@ -180,20 +204,28 @@ export function initPengaturan(profile) {
     }
     const button = document.querySelector("#schoolSaveButton");
     button.disabled = true;
+    button.textContent = "Menyimpan...";
+    setFormStatus(schoolFormStatus, "Menyimpan identitas madrasah...");
     try {
-      await setDoc(doc(db, "settings", "school"), {
-        name,
-        principalName: principalNameInput.value.trim(),
-        principalNip: principalNipInput.value.trim(),
-        logoUrl: schoolLogoInput.value.trim(),
+      const formData = new FormData(schoolForm);
+      const schoolPayload = {
+        name: String(formData.get("schoolName") || "").trim(),
+        principalName: String(formData.get("principalName") || "").trim(),
+        principalNip: String(formData.get("principalNip") || "").trim(),
+        logoUrl: String(formData.get("schoolLogoUrl") || "").trim(),
         updatedAt: serverTimestamp()
-      }, { merge: true });
+      };
+      await setDoc(doc(db, "settings", "school"), schoolPayload, { merge: true });
       setStatus("Identitas madrasah berhasil disimpan.");
+      setFormStatus(schoolFormStatus, "Identitas madrasah berhasil disimpan.");
     } catch (error) {
-      setStatus("Identitas madrasah gagal disimpan.", true);
+      const message = firestoreErrorMessage(error, "Identitas madrasah gagal disimpan.");
+      setStatus(message, true);
+      setFormStatus(schoolFormStatus, message, true);
       console.error(error);
     } finally {
       button.disabled = false;
+      button.textContent = "Simpan Identitas";
     }
   }
 
