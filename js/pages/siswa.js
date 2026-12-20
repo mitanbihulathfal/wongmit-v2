@@ -43,7 +43,7 @@ function downloadBlob(blob, filename) {
 async function fetchLogoBuffer(url) {
   if (!url) return null;
   try {
-    const response = await fetch(url, { mode: "cors" });
+    const response = await fetch(new URL(url, document.baseURI).href, { mode: "cors" });
     if (!response.ok) return null;
     const blob = await response.blob();
     const extension = blob.type.includes("jpeg") ? "jpeg" : "png";
@@ -69,6 +69,7 @@ async function createProfessionalWorkbook({
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
 
+  sheet.mergeCells("A1:A3");
   sheet.mergeCells(1, 2, 1, columnCount);
   sheet.mergeCells(2, 2, 2, columnCount);
   sheet.mergeCells(3, 2, 3, columnCount);
@@ -82,29 +83,31 @@ async function createProfessionalWorkbook({
   sheet.getCell("B2").font = { name: "Calibri", size: 13, bold: true, color: { argb: "FF0F2942" } };
   sheet.getCell("B3").font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF0F2942" } };
   sheet.getRow(1).height = 28;
-  sheet.getRow(2).height = 22;
-  sheet.getRow(3).height = 20;
+  sheet.getRow(2).height = 27;
+  sheet.getRow(3).height = 27;
+  sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
-  const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer("./assets/logo-mita.png");
+  const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
   if (logoData) {
     try {
       const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
-      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 54, height: 54 } });
+      sheet.addImage(imageId, { tl: { col: 0.12, row: 0.2 }, ext: { width: 65, height: 65 } });
     } catch {
       // Logo tidak wajib; export tetap dilanjutkan.
     }
   }
 
   const metaEntries = Object.entries(meta);
-  metaEntries.forEach(([label, value], index) => {
+  metaEntries.slice(0, 4).forEach(([label, value], index) => {
     const row = 5 + Math.floor(index / 2);
-    const column = index % 2 === 0 ? 1 : Math.ceil(columnCount / 2) + 1;
-    const valueColumn = column + 1;
-    const valueEnd = index % 2 === 0 ? Math.ceil(columnCount / 2) : columnCount;
-    sheet.getCell(row, column).value = label;
-    sheet.getCell(row, column).font = { bold: true, color: { argb: "FF0F2942" } };
-    sheet.getCell(row, valueColumn).value = value;
-    sheet.mergeCells(row, valueColumn, row, valueEnd);
+    const left = index % 2 === 0;
+    const start = left ? 1 : (columnCount === 8 ? 5 : 6);
+    const end = left ? (columnCount === 8 ? 3 : 4) : columnCount;
+    sheet.mergeCells(row, start, row, end);
+    const cell = sheet.getCell(row, start);
+    cell.value = `${label} : ${value}`;
+    cell.font = { bold: false, color: { argb: "FF0F2942" } };
+    cell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
   });
 
   const headerRow = 8;
@@ -123,11 +126,12 @@ async function createProfessionalWorkbook({
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       cell.value = value;
       cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left" };
+      if (columnIndex === 1) cell.numFmt = "@";
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFF4F7FA" : "FFFFFFFF" } };
     });
   });
-
   const lastRow = headerRow + rows.length;
+  for (let row = headerRow + 1; row <= lastRow; row += 1) sheet.getRow(row).height = 19;
   for (let row = headerRow; row <= lastRow; row += 1) {
     for (let column = 1; column <= columnCount; column += 1) {
       sheet.getCell(row, column).border = {
@@ -146,7 +150,7 @@ async function createProfessionalWorkbook({
       String(headers[index] || "").length,
       ...rows.map((row) => String(row[index] ?? "").length)
     );
-    column.width = Math.min(Math.max(longest + 3, 10), 28);
+    column.width = index === 0 ? 5.5 : Math.min(Math.max(longest + 5, 12), 36);
   });
 
   const buffer = await workbook.xlsx.writeBuffer();
@@ -433,9 +437,13 @@ export function initSiswa(profile) {
         minute: "2-digit"
       }).replace(" pukul ", ", ") + " WIB";
       printArea.innerHTML = `
-        <header><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah" onerror="this.style.display='none'"><div><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
-        <div class="siswa-print-meta"><span><strong>Kelas:</strong> ${escapeHtml(selectedClass)}</span><span><strong>Jumlah:</strong> ${rows.length} siswa</span><span><strong>Tanggal Export:</strong> ${escapeHtml(exportedAt)}</span><span><strong>Didownload oleh:</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
+        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
+        <div class="siswa-print-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Didownload oleh :</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
         <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      const logo = printArea.querySelector("img");
+      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
+      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-mita.png", document.baseURI).href;
+      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       window.print();
       setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
     } catch (error) {

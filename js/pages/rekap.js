@@ -81,7 +81,7 @@ function downloadBlob(blob, filename) {
 async function fetchLogoBuffer(url) {
   if (!url) return null;
   try {
-    const response = await fetch(url, { mode: "cors" });
+    const response = await fetch(new URL(url, document.baseURI).href, { mode: "cors" });
     if (!response.ok) return null;
     const blob = await response.blob();
     return {
@@ -108,6 +108,7 @@ async function createProfessionalWorkbook({
   workbook.creator = "WONG MIT";
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
+  sheet.mergeCells("A1:A3");
   sheet.mergeCells(1, 2, 1, columnCount);
   sheet.mergeCells(2, 2, 2, columnCount);
   sheet.mergeCells(3, 2, 3, columnCount);
@@ -121,28 +122,30 @@ async function createProfessionalWorkbook({
   sheet.getCell("B2").font = { name: "Calibri", size: 13, bold: true, color: { argb: "FF0F2942" } };
   sheet.getCell("B3").font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF0F2942" } };
   sheet.getRow(1).height = 28;
-  sheet.getRow(2).height = 22;
-  sheet.getRow(3).height = 20;
+  sheet.getRow(2).height = 27;
+  sheet.getRow(3).height = 27;
+  sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
-  const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer("./assets/logo-mita.png");
+  const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
   if (logoData) {
     try {
       const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
-      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 54, height: 54 } });
+      sheet.addImage(imageId, { tl: { col: 0.12, row: 0.2 }, ext: { width: 65, height: 65 } });
     } catch {
       // Logo tidak wajib; export tetap dilanjutkan.
     }
   }
 
-  Object.entries(meta).forEach(([label, value], index) => {
+  Object.entries(meta).slice(0, 4).forEach(([label, value], index) => {
     const row = 5 + Math.floor(index / 2);
-    const column = index % 2 === 0 ? 1 : Math.ceil(columnCount / 2) + 1;
-    const valueColumn = column + 1;
-    const valueEnd = index % 2 === 0 ? Math.ceil(columnCount / 2) : columnCount;
-    sheet.getCell(row, column).value = label;
-    sheet.getCell(row, column).font = { bold: true, color: { argb: "FF0F2942" } };
-    sheet.getCell(row, valueColumn).value = value;
-    sheet.mergeCells(row, valueColumn, row, valueEnd);
+    const left = index % 2 === 0;
+    const start = left ? 1 : 6;
+    const end = left ? 4 : columnCount;
+    sheet.mergeCells(row, start, row, end);
+    const cell = sheet.getCell(row, start);
+    cell.value = `${label} : ${value}`;
+    cell.font = { color: { argb: "FF0F2942" } };
+    cell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
   });
 
   const headerRow = 8;
@@ -161,11 +164,12 @@ async function createProfessionalWorkbook({
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       cell.value = value;
       cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left" };
+      if (columnIndex === 1) cell.numFmt = "@";
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFF4F7FA" : "FFFFFFFF" } };
     });
   });
-
   const lastRow = headerRow + rows.length;
+  for (let row = headerRow + 1; row <= lastRow; row += 1) sheet.getRow(row).height = 19;
   for (let row = headerRow; row <= lastRow; row += 1) {
     for (let column = 1; column <= columnCount; column += 1) {
       sheet.getCell(row, column).border = {
@@ -181,14 +185,9 @@ async function createProfessionalWorkbook({
   sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   sheet.columns.forEach((column, index) => {
     const longest = Math.max(String(headers[index] || "").length, ...rows.map((row) => String(row[index] ?? "").length));
-    column.width = Math.min(Math.max(longest + 3, 10), 28);
+    column.width = index === 0 ? 5.5 : Math.min(Math.max(longest + 5, 12), 36);
   });
   return workbook.xlsx.writeBuffer();
-}
-
-function csvValue(value) {
-  const text = String(value ?? "");
-  return `"${text.replaceAll('"', '""')}"`;
 }
 
 export function renderRekap(profile) {
@@ -215,7 +214,6 @@ export function renderRekap(profile) {
         <button id="rekapLoadButton" class="master-primary-button" type="button">Tampilkan Rekap</button>
         <button id="rekapExcelButton" class="master-secondary-button" type="button" disabled>Export Excel</button>
         <button id="rekapPdfButton" class="master-secondary-button" type="button" disabled>Download PDF</button>
-        <button id="rekapCsvButton" class="master-secondary-button" type="button" disabled>Export CSV</button>
       </div>
       <p id="rekapStatus" class="master-status" role="status" aria-live="polite"></p>
 
@@ -247,7 +245,6 @@ export function initRekap(profile) {
   const loadButton = document.querySelector("#rekapLoadButton");
   const excelButton = document.querySelector("#rekapExcelButton");
   const pdfButton = document.querySelector("#rekapPdfButton");
-  const csvButton = document.querySelector("#rekapCsvButton");
   const printArea = document.querySelector("#rekapPrintArea");
   const statusLabel = document.querySelector("#rekapStatus");
   const summaryElement = document.querySelector("#rekapSummary");
@@ -532,7 +529,7 @@ export function initRekap(profile) {
       renderSummary(currentRows);
       renderTable();
       excelButton.disabled = !currentRows.length;
-      csvButton.disabled = !currentRows.length;
+      pdfButton.disabled = !currentRows.length;
       setStatus(`${currentRows.length} siswa · ${sessions.length} sesi absensi.`);
     } catch (error) {
       setStatus(error.message || "Rekap gagal dimuat. Periksa koneksi dan akses Firestore.", true);
@@ -558,18 +555,12 @@ export function initRekap(profile) {
     };
   }
 
-  async function exportRows(format) {
+  async function exportRows() {
     if (!currentRows.length) return;
     const rows = sortRows();
-    const header = ["NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Persentase", "Keterangan"];
-    const data = rows.map((row) => [row.nisn, row.name, row.className, row.hadir, row.sakit, row.izin, row.alpa, `${row.persentase}%`, row.keterangan]);
+    const header = ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Persentase", "Keterangan"];
+    const data = rows.map((row, index) => [index + 1, row.nisn, row.name, row.className, row.hadir, row.sakit, row.izin, row.alpa, `${row.persentase}%`, row.keterangan]);
     const date = localDateString();
-    if (format === "csv") {
-      const csv = [header, ...data].map((row) => row.map(csvValue).join(",")).join("\r\n");
-      downloadBlob(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), `REKAP_ABSENSI_${date}.csv`);
-      return;
-    }
-
     try {
       const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
       const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
@@ -580,10 +571,9 @@ export function initRekap(profile) {
         periodLabel: getPeriodLabel(),
         meta: {
           "Kelas": labels.classLabel,
-          "Guru": labels.teacherLabel,
-          "Mapel": labels.subjectLabel,
-          "Siswa": labels.studentLabel,
-          "Tanggal Export": new Date().toLocaleString("id-ID")
+          "Jumlah": `${rows.length} siswa`,
+          "Tanggal Export": new Date().toLocaleString("id-ID"),
+          "Didownload oleh": profile.displayName || "-"
         },
         headers: header,
         rows: data,
@@ -609,9 +599,13 @@ export function initRekap(profile) {
       const rows = sortRows();
       const logoUrl = schoolData.logoUrl || "./assets/logo-mita.png";
       printArea.innerHTML = `
-        <header><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah" onerror="this.style.display='none'"><div><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p>${escapeHtml(getPeriodLabel())}</p></div></header>
-        <div class="rekap-print-meta"><span><strong>Kelas:</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Guru:</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Mapel:</strong> ${escapeHtml(labels.subjectLabel)}</span><span><strong>Siswa:</strong> ${escapeHtml(labels.studentLabel)}</span></div>
+        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p>${escapeHtml(getPeriodLabel())}</p></div></header>
+        <div class="rekap-print-meta"><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(new Date().toLocaleString("id-ID"))}</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Didownload oleh :</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
         <table><thead><tr><th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>%</th><th>Keterangan</th></tr></thead><tbody>${rows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.hadir}</td><td>${row.sakit}</td><td>${row.izin}</td><td>${row.alpa}</td><td>${row.persentase}%</td><td>${escapeHtml(row.keterangan)}</td></tr>`).join("")}</tbody></table>`;
+      const logo = printArea.querySelector("img");
+      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
+      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-mita.png", document.baseURI).href;
+      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       window.print();
       setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
     } catch (error) {
@@ -631,9 +625,8 @@ export function initRekap(profile) {
   });
   teacherInput?.addEventListener("change", updateSubjectOptions);
   loadButton.addEventListener("click", loadReport);
-  excelButton.addEventListener("click", () => exportRows("xlsx"));
+  excelButton.addEventListener("click", exportRows);
   pdfButton.addEventListener("click", exportPdf);
-  csvButton.addEventListener("click", () => exportRows("csv"));
   document.querySelectorAll("[data-rekap-sort]").forEach((header) => {
     header.addEventListener("click", () => {
       const key = header.dataset.rekapSort;
