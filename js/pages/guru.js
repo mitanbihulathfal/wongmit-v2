@@ -24,7 +24,7 @@ function escapeHtml(value) {
   })[character]);
 }
 
-const ROLE_OPTIONS = ["Admin", "Kepala Sekolah", "Wali Kelas", "Guru Mapel"];
+const ROLE_OPTIONS = ["Admin", "Kepala Sekolah", "Wali Kelas", "Guru Mapel", "Guru Ekskul"];
 const GURU_IMPORT_HEADERS = ["Nama Guru", "Username", "Password", "Peran", "Status"];
 const USERNAME_PATTERN = /^[a-z0-9._-]{1,64}$/i;
 
@@ -81,7 +81,10 @@ function downloadBlob(blob, filename) {
 function parseRoles(value) {
   return normalizeText(value)
     .split(/[;,]/)
-    .map((role) => ROLE_OPTIONS.find((option) => option.toLowerCase() === normalizeText(role).toLowerCase()))
+    .map((role) => {
+      const normalizedRole = normalizeText(role).toLowerCase().replace(/\s+/g, "");
+      return ROLE_OPTIONS.find((option) => option.toLowerCase().replace(/\s+/g, "") === normalizedRole);
+    })
     .filter(Boolean);
 }
 
@@ -185,6 +188,7 @@ export function renderGuru(profile) {
             <label><input type="checkbox" data-guru-role="Kepala Sekolah"> Kepala Sekolah</label>
             <label><input type="checkbox" data-guru-role="Wali Kelas"> Wali Kelas</label>
             <label><input type="checkbox" data-guru-role="Guru Mapel"> Guru Mapel</label>
+            <label><input type="checkbox" data-guru-role="Guru Ekskul"> Guru Ekskul</label>
           </fieldset>
           <label class="master-field"><span>Status</span><select id="guruStatus"><option value="Aktif">Aktif</option><option value="Nonaktif">Nonaktif</option></select></label>
           <p class="master-form-note">Password tidak pernah disimpan ke Firestore. Perubahan password akun lain tidak dapat dilakukan langsung dari browser tanpa Admin SDK.</p>

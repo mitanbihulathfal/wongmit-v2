@@ -30,7 +30,9 @@ service cloud.firestore {
         'Guru',
         'Guru Mapel',
         'Wali Kelas',
-        'Kepala Sekolah'
+        'Kepala Sekolah',
+        'Guru Ekskul',
+        'GuruEkskul'
       ]);
     }
 
@@ -39,7 +41,7 @@ service cloud.firestore {
     }
 
     function validUserProfile() {
-      return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah']
+      return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah', 'Guru Ekskul', 'GuruEkskul']
         && request.resource.data.isActive is bool
         && request.resource.data.username is string
         && request.resource.data.displayName is string
