@@ -69,44 +69,47 @@ async function createProfessionalWorkbook({
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
 
-  sheet.mergeCells("A1:A3");
-  sheet.mergeCells(1, 2, 1, columnCount);
-  sheet.mergeCells(2, 2, 2, columnCount);
-  sheet.mergeCells(3, 2, 3, columnCount);
-  sheet.getCell("B1").value = title;
-  sheet.getCell("B2").value = schoolName;
-  sheet.getCell("B3").value = periodLabel;
-  ["B1", "B2", "B3"].forEach((address) => {
+  sheet.mergeCells("A1:B3");
+  sheet.mergeCells(1, 3, 1, columnCount);
+  sheet.mergeCells(2, 3, 2, columnCount);
+  sheet.mergeCells(3, 3, 3, columnCount);
+  sheet.getCell("C1").value = title;
+  sheet.getCell("C2").value = schoolName;
+  sheet.getCell("C3").value = periodLabel;
+  ["C1", "C2", "C3"].forEach((address) => {
     sheet.getCell(address).alignment = { horizontal: "center", vertical: "middle" };
   });
-  sheet.getCell("B1").font = { name: "Calibri", size: 16, bold: true, color: { argb: "FF0F2942" } };
-  sheet.getCell("B2").font = { name: "Calibri", size: 13, bold: true, color: { argb: "FF0F2942" } };
-  sheet.getCell("B3").font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF0F2942" } };
-  sheet.getRow(1).height = 28;
-  sheet.getRow(2).height = 27;
-  sheet.getRow(3).height = 27;
+  sheet.getCell("C1").font = { name: "Calibri", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C2").font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C3").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getRow(1).height = 25;
+  sheet.getRow(2).height = 25;
+  sheet.getRow(3).height = 25;
   sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
   const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
   if (logoData) {
     try {
       const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
-      sheet.addImage(imageId, { tl: { col: 0.12, row: 0.2 }, ext: { width: 65, height: 65 } });
+      sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
     } catch {
       // Logo tidak wajib; export tetap dilanjutkan.
     }
   }
 
+  const metadataCells = [
+    ["A5", "B5", "label"], ["C5", "D5", "value"], ["A6", "B6", "label"], ["C6", "D6", "value"],
+    ["E5", "E5", "label"], ["F5", "H5", "value"], ["E6", "E6", "label"], ["F6", "H6", "value"]
+  ];
   const metaEntries = Object.entries(meta);
-  metaEntries.slice(0, 4).forEach(([label, value], index) => {
-    const row = 5 + Math.floor(index / 2);
-    const left = index % 2 === 0;
-    const start = left ? 1 : (columnCount === 8 ? 5 : 6);
-    const end = left ? (columnCount === 8 ? 3 : 4) : columnCount;
-    sheet.mergeCells(row, start, row, end);
-    const cell = sheet.getCell(row, start);
-    cell.value = `${label} : ${value}`;
-    cell.font = { bold: false, color: { argb: "FF0F2942" } };
+  metadataCells.forEach(([start, end, type], index) => {
+    const entry = metaEntries[Math.floor(index / 2)];
+    if (!entry) return;
+    const [label, value] = entry;
+    if (start !== end) sheet.mergeCells(`${start}:${end}`);
+    const cell = sheet.getCell(start);
+    cell.value = type === "label" ? label : value;
+    cell.font = { name: "Calibri", bold: type === "label", color: { argb: "FF0F2942" } };
     cell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
   });
 
@@ -114,35 +117,35 @@ async function createProfessionalWorkbook({
   headers.forEach((header, index) => {
     const cell = sheet.getCell(headerRow, index + 1);
     cell.value = header;
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F2942" } };
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+    cell.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
     cell.alignment = { horizontal: "center", vertical: "middle" };
   });
-  sheet.getRow(headerRow).height = 24;
+  sheet.getRow(headerRow).height = 22;
 
   rows.forEach((rowValues, rowIndex) => {
     const rowNumber = headerRow + rowIndex + 1;
     rowValues.forEach((value, columnIndex) => {
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       cell.value = value;
-      cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left" };
+      cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left", shrinkToFit: true };
       if (columnIndex === 1) cell.numFmt = "@";
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFF4F7FA" : "FFFFFFFF" } };
+      cell.font = { name: "Calibri", color: { argb: "FF0F2942" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFEEF3FA" : "FFFFFFFF" } };
     });
   });
   const lastRow = headerRow + rows.length;
-  for (let row = headerRow + 1; row <= lastRow; row += 1) sheet.getRow(row).height = 19;
+  for (let row = headerRow + 1; row <= lastRow; row += 1) sheet.getRow(row).height = 18;
   for (let row = headerRow; row <= lastRow; row += 1) {
     for (let column = 1; column <= columnCount; column += 1) {
       sheet.getCell(row, column).border = {
-        top: { style: "thin", color: { argb: "FFCBD5E1" } },
-        left: { style: "thin", color: { argb: "FFCBD5E1" } },
-        bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
-        right: { style: "thin", color: { argb: "FFCBD5E1" } }
+        top: { style: "thin", color: { argb: "FF94A3B8" } },
+        left: { style: "thin", color: { argb: "FF94A3B8" } },
+        bottom: { style: "thin", color: { argb: "FF94A3B8" } },
+        right: { style: "thin", color: { argb: "FF94A3B8" } }
       };
     }
   }
-  sheet.autoFilter = { from: { row: headerRow, column: 1 }, to: { row: headerRow, column: columnCount } };
   sheet.views = [{ state: "frozen", ySplit: headerRow }];
   sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   sheet.columns.forEach((column, index) => {
@@ -150,7 +153,7 @@ async function createProfessionalWorkbook({
       String(headers[index] || "").length,
       ...rows.map((row) => String(row[index] ?? "").length)
     );
-    column.width = index === 0 ? 5.5 : Math.min(Math.max(longest + 5, 12), 36);
+    column.width = index === 0 ? 5.5 : Math.max(longest + 3, index === 4 ? 18 : 12);
   });
 
   const buffer = await workbook.xlsx.writeBuffer();

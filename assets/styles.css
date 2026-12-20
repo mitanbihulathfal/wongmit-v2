@@ -400,16 +400,16 @@ button { cursor: pointer; }
   .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area * { visibility: visible !important; }
   .siswa-print-area, .rekap-print-area { display: block !important; left: 0; position: absolute; top: 0; width: 100%; color: #111827; font-family: Arial, sans-serif; }
   .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead { align-items: center; border-bottom: 3px double #0F2942; display: grid; grid-template-columns: 58px 1fr; gap: 14px; justify-items: center; margin: 0 0 12px; padding: 0 0 10px; text-align: center; }
-  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img { height: 58px; object-fit: contain; width: 58px; }
+  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img { background: transparent; border: 0; height: 58px; object-fit: contain; outline: 0; width: 58px; }
   .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p { margin: 2px 0; }
-  .siswa-print-area h1, .rekap-print-area h1 { color: #0F2942; font-size: 14pt; }
+  .siswa-print-area h1, .rekap-print-area h1 { color: #1E3A5F; font-size: 14pt; }
   .siswa-print-area h2, .rekap-print-area h2 { font-size: 12pt; }
   .siswa-print-area .print-letterhead p, .rekap-print-area .print-letterhead p { font-size: 10pt; }
   .siswa-print-meta, .rekap-print-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 24px; margin: 10px 0 12px; font-size: 9pt; }
   .siswa-print-area table, .rekap-print-area table { border-collapse: collapse; font-size: 9pt; width: 100%; }
-  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td { border: 1px solid #94A3B8; padding: 4px 5px; text-align: left; }
-  .siswa-print-area th, .rekap-print-area th { background: #0F2942 !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even) { background: #F8FAFC !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td { border: 1px solid #334155; padding: 4px 5px; text-align: left; }
+  .siswa-print-area th, .rekap-print-area th { background: #1E3A5F !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even) { background: #EEF3FA !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .siswa-print-area thead, .rekap-print-area thead { display: table-header-group; }
   .siswa-print-area tr, .rekap-print-area tr { break-inside: avoid; }
 }
