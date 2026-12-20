@@ -105,7 +105,7 @@ export function renderGuruMengajar(profile) {
         <label class="master-search"><span class="sr-only">Cari guru mengajar</span><input id="gmSearch" type="search" placeholder="Cari guru, kelas, hari, atau mapel..." autocomplete="off"></label>
         <span id="gmCount" class="master-count">Memuat data...</span>
       </div>
-      <div class="master-table-wrap"><table class="master-table"><thead><tr><th>Guru</th><th>Kelas</th><th>Hari</th><th>Mapel</th><th>Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead><tbody id="gmTableBody"><tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Memuat data guru mengajar...</td></tr></tbody></table></div>
+      <div class="master-table-wrap"><table class="master-table"><thead><tr><th data-gm-sort="teacher">Guru</th><th data-gm-sort="class">Kelas</th><th data-gm-sort="day">Hari</th><th data-gm-sort="subjects">Mapel</th><th data-gm-sort="status">Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead><tbody id="gmTableBody"><tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Memuat data guru mengajar...</td></tr></tbody></table></div>
       <p id="gmStatusMessage" class="master-status" role="status" aria-live="polite"></p>
     </section>
 
@@ -164,6 +164,8 @@ export function initGuruMengajar(profile) {
   let assignments = [];
   let importRows = [];
   let importValidationErrors = 0;
+  let sortKey = "teacher";
+  let sortDirection = "asc";
   let teachers = [];
   let classes = [];
   let subjects = [];
@@ -352,7 +354,24 @@ export function initGuruMengajar(profile) {
     const rows = groupAssignments(assignments).filter((item) => [
       teacherName(item.teacherId), className(item.classId), item.day,
       item.subjectIds.map(subjectName).join(" "), item.status
-    ].join(" ").toLowerCase().includes(keyword));
+    ].join(" ").toLowerCase().includes(keyword)).sort((a, b) => {
+      const values = {
+        teacher: teacherName(a.teacherId),
+        class: className(a.classId),
+        day: a.day,
+        subjects: a.subjectIds.map(subjectName).join(" | "),
+        status: a.status
+      };
+      const nextValues = {
+        teacher: teacherName(b.teacherId),
+        class: className(b.classId),
+        day: b.day,
+        subjects: b.subjectIds.map(subjectName).join(" | "),
+        status: b.status
+      };
+      const comparison = String(values[sortKey]).localeCompare(String(nextValues[sortKey]), "id", { numeric: true, sensitivity: "base" });
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
     countLabel.textContent = `${rows.length} jadwal`;
     if (!rows.length) {
       tableBody.innerHTML = `<tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Tidak ada data guru mengajar.</td></tr>`;
@@ -487,6 +506,17 @@ export function initGuruMengajar(profile) {
   }
 
   searchInput.addEventListener("input", renderRows);
+  document.querySelectorAll("[data-gm-sort]").forEach((header) => {
+    header.addEventListener("click", () => {
+      const key = header.dataset.gmSort;
+      if (sortKey === key) sortDirection = sortDirection === "asc" ? "desc" : "asc";
+      else {
+        sortKey = key;
+        sortDirection = "asc";
+      }
+      renderRows();
+    });
+  });
   form.addEventListener("submit", saveAssignment);
   importFile.addEventListener("change", () => readImportFile(importFile.files[0]).catch((error) => {
     importPreview.textContent = error.message;

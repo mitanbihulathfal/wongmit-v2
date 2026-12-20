@@ -164,7 +164,7 @@ export function renderGuru(profile) {
 
       <div class="master-table-wrap">
         <table class="master-table">
-          <thead><tr><th>ID</th><th>Nama Guru</th><th>Username</th><th>Role</th><th>Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
+          <thead><tr><th data-guru-sort="id">ID</th><th data-guru-sort="name">Nama Guru</th><th data-guru-sort="username">Username</th><th data-guru-sort="roles">Role</th><th data-guru-sort="status">Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
           <tbody id="guruTableBody"><tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Memuat data guru...</td></tr></tbody>
         </table>
       </div>
@@ -254,10 +254,21 @@ export function initGuru(profile) {
   let teachers = [];
   let accountsByTeacher = new Map();
   let importRows = [];
+  let sortKey = "name";
+  let sortDirection = "asc";
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
     statusLabel.classList.toggle("is-error", isError);
+  }
+
+  function sortValue(teacher, key) {
+    const account = accountForTeacher(accountsByTeacher, profile, teacher.id);
+    if (key === "username") return account?.username || teacher.username || "";
+    if (key === "roles") return (account?.roles?.length ? account.roles : teacher.roles).join(", ");
+    if (key === "status") return teacher.status;
+    if (key === "name") return teacher.name;
+    return teacher.id;
   }
 
   function setImportProgress(current, total) {
@@ -453,6 +464,9 @@ export function initGuru(profile) {
       const account = accountForTeacher(accountsByTeacher, profile, teacher.id);
       return [teacher.id, teacher.name, account?.username, account?.role, teacher.status]
         .join(" ").toLowerCase().includes(keyword);
+    }).sort((a, b) => {
+      const comparison = String(sortValue(a, sortKey)).localeCompare(String(sortValue(b, sortKey)), "id", { numeric: true, sensitivity: "base" });
+      return sortDirection === "asc" ? comparison : -comparison;
     });
 
     countLabel.textContent = `${filtered.length} guru`;
@@ -655,6 +669,17 @@ export function initGuru(profile) {
   }
 
   searchInput.addEventListener("input", renderRows);
+  document.querySelectorAll("[data-guru-sort]").forEach((header) => {
+    header.addEventListener("click", () => {
+      const key = header.dataset.guruSort;
+      if (sortKey === key) sortDirection = sortDirection === "asc" ? "desc" : "asc";
+      else {
+        sortKey = key;
+        sortDirection = "asc";
+      }
+      renderRows();
+    });
+  });
   form.addEventListener("submit", saveTeacher);
   importFile.addEventListener("change", () => readImportFile(importFile.files[0]).catch((error) => {
     importPreview.textContent = error.message;

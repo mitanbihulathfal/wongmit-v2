@@ -187,6 +187,8 @@ button { cursor: pointer; }
 .master-table-wrap { border: 1px solid #dce4ed; border-radius: 8px; margin-top: 14px; overflow-x: auto; }
 .master-table { border-collapse: collapse; min-width: 760px; width: 100%; }
 .master-table th { background: #eef3f8; color: #53647a; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 12px 14px; text-align: left; text-transform: uppercase; }
+.master-table th[data-guru-sort], .master-table th[data-kelas-sort], .master-table th[data-mapel-sort], .master-table th[data-gm-sort], .master-table th[data-siswa-sort] { cursor: pointer; user-select: none; }
+.master-table th[data-guru-sort]:hover, .master-table th[data-kelas-sort]:hover, .master-table th[data-mapel-sort]:hover, .master-table th[data-gm-sort]:hover, .master-table th[data-siswa-sort]:hover { color: var(--blue); }
 .master-table td { border-top: 1px solid #e4e9f0; color: #59697d; font-size: 12px; padding: 13px 14px; vertical-align: middle; }
 .master-table tbody tr:hover { background: #f8fafc; }
 .master-table td strong { color: var(--ink); font-weight: 700; }
@@ -225,6 +227,7 @@ button { cursor: pointer; }
 .master-role-fieldset input { accent-color: var(--blue); height: 16px; width: 16px; }
 .master-form-note { background: #f3f6fa; border-left: 3px solid var(--gold); color: #66768b; font-size: 11px; line-height: 1.6; margin: 0; padding: 11px 12px; }
 .master-import-preview { background: #f3f6fa; border: 1px solid #dce3ed; border-radius: 6px; color: #607189; font-size: 12px; line-height: 1.7; max-height: 180px; min-height: 58px; overflow-y: auto; padding: 11px 12px; }
+.siswa-print-area, .rekap-print-area { display: none; }
 .guru-import-progress { background: #f3f6fa; border: 1px solid #dce3ed; border-radius: 6px; padding: 10px 12px; }
 .guru-import-progress-text { align-items: center; color: #607189; display: flex; font-size: 11px; justify-content: space-between; margin-bottom: 8px; }
 .guru-import-progress progress { accent-color: var(--blue); height: 8px; width: 100%; }
@@ -319,6 +322,7 @@ button { cursor: pointer; }
 .attendance-controls { display: grid; gap: 14px; margin-top: 26px; }
 .attendance-controls .master-field, .attendance-controls .master-search { max-width: none; width: 100%; }
 .attendance-controls .master-field input[readonly] { background: #f3f6fa; }
+.attendance-subject-label { color: var(--navy); font-size: 12px; line-height: 1.5; }
 .attendance-meta { align-items: center; border-bottom: 1px solid #dce4ed; color: #65758a; display: flex; flex-wrap: wrap; font-size: 12px; gap: 12px; justify-content: space-between; margin-top: 18px; padding-bottom: 13px; }
 .attendance-list { display: grid; gap: 12px; margin-top: 16px; }
 .attendance-empty { background: #fff; border: 1px dashed #ccd6e3; border-radius: 8px; color: #748299; font-size: 13px; padding: 32px 16px; text-align: center; }
@@ -388,6 +392,20 @@ button { cursor: pointer; }
   .login-aside { padding: 54px 7vw; }
   .app-main .topbar { padding-left: 42px; padding-right: 42px; }
   .page-content { padding-left: 42px; padding-right: 42px; }
+}
+
+@media print {
+  body * { visibility: hidden !important; }
+  .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area * { visibility: visible !important; }
+  .siswa-print-area, .rekap-print-area { display: block !important; left: 0; position: absolute; top: 0; width: 100%; }
+  .siswa-print-area header, .rekap-print-area header { align-items: center; display: flex; gap: 14px; justify-content: center; text-align: center; }
+  .siswa-print-area header img, .rekap-print-area header img { height: 54px; object-fit: contain; width: 54px; }
+  .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p { margin: 4px 0; }
+  .siswa-print-meta, .rekap-print-meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 18px 0 12px; }
+  .siswa-print-area table, .rekap-print-area table { border-collapse: collapse; font-size: 10px; width: 100%; }
+  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td { border: 1px solid #333; padding: 5px; text-align: left; }
+  .siswa-print-area th, .rekap-print-area th { background: #0f2942 !important; color: #fff !important; }
+  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even) { background: #f4f7fa !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

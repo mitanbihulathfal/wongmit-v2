@@ -59,10 +59,11 @@ function normalizeStudent(docSnapshot) {
 }
 
 export function renderAbsensi(profile) {
+  const isAdmin = profile.role === "admin";
   return `
     <section class="attendance-page" aria-labelledby="absensiTitle">
       <div class="attendance-header">
-        <div><p class="page-eyebrow">KEGIATAN KELAS</p><h1 id="absensiTitle" class="page-title">Absensi Harian</h1><p class="page-description">Catat kehadiran siswa untuk kelas dan mata pelajaran yang dipilih.</p></div>
+        <div><p class="page-eyebrow">KEGIATAN KELAS</p><h1 id="absensiTitle" class="page-title">Absensi Harian</h1><p class="page-description">Catat kehadiran siswa berdasarkan kelas dan tanggal; mapel ditentukan otomatis dari jadwal.</p></div>
         <span id="attendanceAccessLabel" class="master-count"></span>
       </div>
 
@@ -70,16 +71,16 @@ export function renderAbsensi(profile) {
         <label class="master-field"><span>Kelas</span><select id="attendanceClass"><option value="">Pilih Kelas</option></select></label>
         <label class="master-field"><span>Tanggal</span><input id="attendanceDate" type="date"></label>
         <label class="master-field"><span>Hari</span><input id="attendanceDay" type="text" readonly></label>
-        <label class="master-field"><span>Mata Pelajaran</span><select id="attendanceSubject"><option value="">Pilih Mapel</option></select></label>
+        <div class="master-field"><span>Mapel Otomatis</span><strong id="attendanceSubjectLabel" class="attendance-subject-label">Ditentukan dari jadwal</strong></div>
         <label class="master-search"><span class="sr-only">Cari siswa</span><input id="attendanceSearch" type="search" placeholder="Cari nama atau NISN..." autocomplete="off"></label>
       </div>
 
       <div class="attendance-meta">
-        <span id="attendanceMetaText">Pilih kelas, tanggal, dan mata pelajaran.</span>
-        <button id="attendanceRevisionButton" class="master-secondary-button" type="button" hidden>Revisi Absensi</button>
+        <span id="attendanceMetaText">Pilih kelas dan tanggal.</span>
+        <div class="master-action-group"><button id="attendanceRevisionButton" class="master-secondary-button" type="button" hidden>Revisi Absensi</button>${isAdmin ? '<button id="attendanceDeleteButton" class="master-secondary-button attendance-delete-button" type="button" hidden>Hapus Absensi</button>' : ""}</div>
       </div>
 
-      <div id="attendanceList" class="attendance-list"><div class="attendance-empty">Pilih kelas dan mata pelajaran untuk memuat siswa.</div></div>
+      <div id="attendanceList" class="attendance-list"><div class="attendance-empty">Pilih kelas dan tanggal untuk memuat siswa.</div></div>
       <p id="attendanceStatus" class="master-status" role="status" aria-live="polite"></p>
 
       <div class="attendance-actions">
@@ -94,12 +95,13 @@ export function initAbsensi(profile) {
   const classInput = document.querySelector("#attendanceClass");
   const dateInput = document.querySelector("#attendanceDate");
   const dayInput = document.querySelector("#attendanceDay");
-  const subjectInput = document.querySelector("#attendanceSubject");
+  const subjectLabelElement = document.querySelector("#attendanceSubjectLabel");
   const searchInput = document.querySelector("#attendanceSearch");
   const listElement = document.querySelector("#attendanceList");
   const statusLabel = document.querySelector("#attendanceStatus");
   const metaText = document.querySelector("#attendanceMetaText");
   const revisionButton = document.querySelector("#attendanceRevisionButton");
+  const deleteButton = document.querySelector("#attendanceDeleteButton");
   const presentAllButton = document.querySelector("#attendancePresentAllButton");
   const saveButton = document.querySelector("#attendanceSaveButton");
   const accessLabel = document.querySelector("#attendanceAccessLabel");
@@ -110,6 +112,7 @@ export function initAbsensi(profile) {
   let records = new Map();
   let existingSession = null;
   let academicYear = "";
+  let currentSubjectId = "";
   let editMode = false;
 
   function setStatus(message, isError = false) {
@@ -155,17 +158,34 @@ export function initAbsensi(profile) {
     setControlsDisabled(existingSession && !editMode);
   }
 
-  function updateSubjectOptions() {
+  function resolveAttendanceSubject() {
     const classId = classInput.value;
     const day = dayInput.value;
-    const selectedClass = classes.find((item) => item.id === classId);
-    const isHomeroom = selectedClass?.homeroomTeacherId === profile.teacherId;
-    const allowedSubjectIds = new Set(assignments
-      .filter((item) => item.classId === classId && item.day === day && item.teacherId === profile.teacherId)
-      .map((item) => item.subjectId));
-    const options = subjects.filter((item) => isAdmin || isHomeroom || allowedSubjectIds.has(item.id));
-    subjectInput.innerHTML = '<option value="">Pilih Mapel</option>' + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
-    subjectInput.disabled = !classId || !day;
+    if (!classId || !day) {
+      currentSubjectId = "";
+      subjectLabelElement.textContent = "Pilih kelas dan tanggal";
+      return;
+    }
+    const matching = assignments.filter((item) =>
+      item.classId === classId
+      && item.days.includes(day)
+      && (isAdmin || item.teacherId === profile.teacherId)
+    );
+    const subjectIds = [...new Set(matching.map((item) => item.subjectId))].sort();
+    if (!subjectIds.length) {
+      currentSubjectId = "harian";
+      subjectLabelElement.textContent = "Harian / Reguler";
+      return;
+    }
+    if (subjectIds.length === 1) {
+      currentSubjectId = subjectIds[0];
+      subjectLabelElement.textContent = subjects.find((item) => item.id === currentSubjectId)?.name || currentSubjectId;
+      return;
+    }
+    currentSubjectId = `multi-${subjectIds.join("-")}`;
+    subjectLabelElement.textContent = subjectIds
+      .map((subjectId) => subjects.find((item) => item.id === subjectId)?.name || subjectId)
+      .join(" + ");
   }
 
   async function loadMasterData() {
@@ -180,7 +200,13 @@ export function initAbsensi(profile) {
       const allClasses = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif", homeroomTeacherId: snapshot.data().homeroomTeacherId || "" })).filter((item) => item.status === "Aktif");
       assignments = assignmentSnapshot.docs.map((snapshot) => {
         const data = snapshot.data();
-        return { teacherId: data.teacherId || "", classId: data.classId || "", subjectId: data.subjectId || "", day: Array.isArray(data.days) ? data.days[0] : "", status: data.status || "Aktif" };
+        return {
+          teacherId: data.teacherId || "",
+          classId: data.classId || "",
+          subjectId: data.subjectId || "",
+          days: Array.isArray(data.days) ? data.days : [],
+          status: data.status || "Aktif"
+        };
       }).filter((item) => item.status === "Aktif");
       subjects = subjectSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
       academicYear = academicSnapshot.exists() && typeof academicSnapshot.data().academicYear === "string"
@@ -225,15 +251,17 @@ export function initAbsensi(profile) {
   async function loadExistingAttendance() {
     const date = dateInput.value;
     const classId = classInput.value;
-    const subjectId = subjectInput.value;
+    resolveAttendanceSubject();
+    const subjectId = currentSubjectId;
     records = new Map();
     existingSession = null;
     editMode = false;
     revisionButton.hidden = true;
+    if (deleteButton) deleteButton.hidden = true;
     saveButton.textContent = "Simpan Absensi";
     if (!date || !classId || !subjectId) {
       renderStudents();
-      metaText.textContent = "Pilih kelas, tanggal, dan mata pelajaran.";
+      metaText.textContent = "Pilih kelas dan tanggal.";
       return;
     }
     const id = attendanceId(date, classId, subjectId);
@@ -247,6 +275,7 @@ export function initAbsensi(profile) {
           records.set(snapshot.id, { status: data.status || "", note: data.note || "" });
         });
         revisionButton.hidden = false;
+        if (deleteButton) deleteButton.hidden = false;
         saveButton.textContent = "Revisi Absensi";
         metaText.textContent = `Absensi tersimpan · ${existingSession.updatedAt?.toDate?.().toLocaleString("id-ID") || ""}`;
       } else {
@@ -270,12 +299,48 @@ export function initAbsensi(profile) {
     records.set(studentId, { status: records.get(studentId)?.status || "", note });
   }
 
+  async function deleteAttendance() {
+    const date = dateInput.value;
+    const classId = classInput.value;
+    const subjectId = currentSubjectId;
+    if (!isAdmin || !existingSession || !date || !classId || !subjectId) return;
+    if (!window.confirm("Hapus sesi absensi ini beserta seluruh data siswa? Tindakan ini tidak dapat dibatalkan.")) return;
+
+    deleteButton.disabled = true;
+    deleteButton.textContent = "Menghapus...";
+    try {
+      const id = attendanceId(date, classId, subjectId);
+      const recordSnapshot = await getDocs(collection(db, "attendance", id, "records"));
+      const recordDocs = recordSnapshot.docs;
+      for (let offset = 0; offset < recordDocs.length; offset += 450) {
+        const batch = writeBatch(db);
+        recordDocs.slice(offset, offset + 450).forEach((recordDoc) => batch.delete(recordDoc.ref));
+        await batch.commit();
+      }
+      const mainBatch = writeBatch(db);
+      mainBatch.delete(doc(db, "attendance", id));
+      await mainBatch.commit();
+      existingSession = null;
+      editMode = false;
+      records = new Map();
+      deleteButton.hidden = true;
+      await loadExistingAttendance();
+      setStatus("Sesi absensi berhasil dihapus.");
+    } catch (error) {
+      setStatus("Sesi absensi gagal dihapus. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    } finally {
+      deleteButton.disabled = false;
+      deleteButton.textContent = "Hapus Absensi";
+    }
+  }
+
   async function saveAttendance() {
     const date = dateInput.value;
     const classId = classInput.value;
-    const subjectId = subjectInput.value;
+    const subjectId = currentSubjectId;
     if (!date || !classId || !subjectId) {
-      setStatus("Pilih kelas, tanggal, dan mata pelajaran.", true);
+      setStatus("Pilih kelas dan tanggal.", true);
       return;
     }
     const incomplete = students.filter((student) => !records.get(student.id)?.status);
@@ -290,7 +355,7 @@ export function initAbsensi(profile) {
     try {
       const id = attendanceId(date, classId, subjectId);
       const wasExisting = Boolean(existingSession);
-      const selectedAssignment = assignments.find((item) => item.classId === classId && item.day === dayForDate(date) && item.subjectId === subjectId);
+      const selectedAssignment = assignments.find((item) => item.classId === classId && item.days.includes(dayForDate(date)) && item.subjectId === subjectId);
       const sessionRef = doc(db, "attendance", id);
       const sessionPayload = {
         date,
@@ -349,14 +414,13 @@ export function initAbsensi(profile) {
   dayInput.value = dayForDate(dateInput.value);
   dateInput.addEventListener("change", () => {
     dayInput.value = dayForDate(dateInput.value);
-    updateSubjectOptions();
+    resolveAttendanceSubject();
     loadExistingAttendance();
   });
   classInput.addEventListener("change", () => {
-    updateSubjectOptions();
+    resolveAttendanceSubject();
     loadStudents();
   });
-  subjectInput.addEventListener("change", loadExistingAttendance);
   searchInput.addEventListener("input", renderStudents);
   listElement.addEventListener("click", (event) => {
     const button = event.target.closest("[data-attendance-status]");
@@ -376,6 +440,7 @@ export function initAbsensi(profile) {
     saveButton.textContent = "Simpan Revisi";
     setControlsDisabled(false);
   });
+  deleteButton?.addEventListener("click", deleteAttendance);
   saveButton.addEventListener("click", () => {
     if (existingSession && !editMode) {
       editMode = true;

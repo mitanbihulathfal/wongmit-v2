@@ -98,7 +98,7 @@ export function renderMapel(profile) {
         <label class="master-search"><span class="sr-only">Cari mapel</span><input id="mapelSearch" type="search" placeholder="Cari nama, kelompok, atau status..." autocomplete="off"></label>
         <span id="mapelCount" class="master-count">Memuat data...</span>
       </div>
-      <div class="master-table-wrap"><table class="master-table"><thead><tr><th>Nama Mapel</th><th>Kelompok</th><th>Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead><tbody id="mapelTableBody"><tr><td colspan="${isAdmin ? 4 : 3}" class="master-empty">Memuat data mapel...</td></tr></tbody></table></div>
+      <div class="master-table-wrap"><table class="master-table"><thead><tr><th data-mapel-sort="name">Nama Mapel</th><th data-mapel-sort="group">Kelompok</th><th data-mapel-sort="status">Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead><tbody id="mapelTableBody"><tr><td colspan="${isAdmin ? 4 : 3}" class="master-empty">Memuat data mapel...</td></tr></tbody></table></div>
       <p id="mapelStatusMessage" class="master-status" role="status" aria-live="polite"></p>
     </section>
 
@@ -160,6 +160,8 @@ export function initMapel(profile) {
   let subjects = [];
   let importRows = [];
   let importValidationErrors = 0;
+  let sortKey = "name";
+  let sortDirection = "asc";
   let teachers = new Map();
   let classes = new Map();
 
@@ -298,7 +300,10 @@ export function initMapel(profile) {
 
   function renderRows() {
     const keyword = searchInput.value.trim().toLowerCase();
-    const filtered = subjects.filter((item) => [item.name, item.group, item.status].join(" ").toLowerCase().includes(keyword));
+    const filtered = subjects.filter((item) => [item.name, item.group, item.status].join(" ").toLowerCase().includes(keyword)).sort((a, b) => {
+      const comparison = String(a[sortKey]).localeCompare(String(b[sortKey]), "id", { numeric: true, sensitivity: "base" });
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
     countLabel.textContent = `${filtered.length} mapel`;
     if (!filtered.length) {
       tableBody.innerHTML = `<tr><td colspan="${isAdmin ? 4 : 3}" class="master-empty">Tidak ada data mapel.</td></tr>`;
@@ -396,6 +401,17 @@ export function initMapel(profile) {
   }
 
   searchInput.addEventListener("input", renderRows);
+  document.querySelectorAll("[data-mapel-sort]").forEach((header) => {
+    header.addEventListener("click", () => {
+      const key = header.dataset.mapelSort;
+      if (sortKey === key) sortDirection = sortDirection === "asc" ? "desc" : "asc";
+      else {
+        sortKey = key;
+        sortDirection = "asc";
+      }
+      renderRows();
+    });
+  });
   form.addEventListener("submit", saveSubject);
   importFile.addEventListener("change", () => readImportFile(importFile.files[0]).catch((error) => {
     importPreview.textContent = error.message;

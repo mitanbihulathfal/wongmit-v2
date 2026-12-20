@@ -50,7 +50,7 @@ export function renderKelas(profile) {
 
       <div class="master-table-wrap">
         <table class="master-table">
-          <thead><tr><th>ID</th><th>Nama Kelas</th><th>Wali Kelas</th><th>Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
+          <thead><tr><th data-kelas-sort="id">ID</th><th data-kelas-sort="name">Nama Kelas</th><th data-kelas-sort="homeroom">Wali Kelas</th><th data-kelas-sort="status">Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
           <tbody id="kelasTableBody"><tr><td colspan="${isAdmin ? 5 : 4}" class="master-empty">Memuat data kelas...</td></tr></tbody>
         </table>
       </div>
@@ -92,6 +92,8 @@ export function initKelas(profile) {
   const submitButton = document.querySelector("#kelasSubmitButton");
   let classes = [];
   let teachers = [];
+  let sortKey = "name";
+  let sortDirection = "asc";
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
@@ -109,7 +111,22 @@ export function initKelas(profile) {
       item.name,
       teacherName(item.homeroomTeacherId),
       item.status
-    ].join(" ").toLowerCase().includes(keyword));
+    ].join(" ").toLowerCase().includes(keyword)).sort((a, b) => {
+      const values = {
+        id: a.id,
+        name: a.name,
+        homeroom: teacherName(a.homeroomTeacherId),
+        status: a.status
+      };
+      const nextValues = {
+        id: b.id,
+        name: b.name,
+        homeroom: teacherName(b.homeroomTeacherId),
+        status: b.status
+      };
+      const comparison = String(values[sortKey]).localeCompare(String(nextValues[sortKey]), "id", { numeric: true, sensitivity: "base" });
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
 
     countLabel.textContent = `${filtered.length} kelas`;
     if (!filtered.length) {
@@ -256,6 +273,17 @@ export function initKelas(profile) {
   }
 
   searchInput.addEventListener("input", renderRows);
+  document.querySelectorAll("[data-kelas-sort]").forEach((header) => {
+    header.addEventListener("click", () => {
+      const key = header.dataset.kelasSort;
+      if (sortKey === key) sortDirection = sortDirection === "asc" ? "desc" : "asc";
+      else {
+        sortKey = key;
+        sortDirection = "asc";
+      }
+      renderRows();
+    });
+  });
   form.addEventListener("submit", saveClass);
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();

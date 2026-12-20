@@ -78,6 +78,114 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
+async function fetchLogoBuffer(url) {
+  if (!url) return null;
+  try {
+    const response = await fetch(url, { mode: "cors" });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return {
+      buffer: await blob.arrayBuffer(),
+      extension: blob.type.includes("jpeg") ? "jpeg" : "png"
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function createProfessionalWorkbook({
+  title,
+  schoolName,
+  periodLabel,
+  meta,
+  headers,
+  rows,
+  sheetName,
+  logoUrl
+}) {
+  if (!window.ExcelJS) throw new Error("ExcelJS belum tersedia.");
+  const workbook = new window.ExcelJS.Workbook();
+  workbook.creator = "WONG MIT";
+  const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
+  const columnCount = headers.length;
+  sheet.mergeCells(1, 2, 1, columnCount);
+  sheet.mergeCells(2, 2, 2, columnCount);
+  sheet.mergeCells(3, 2, 3, columnCount);
+  sheet.getCell("B1").value = title;
+  sheet.getCell("B2").value = schoolName;
+  sheet.getCell("B3").value = periodLabel;
+  ["B1", "B2", "B3"].forEach((address) => {
+    sheet.getCell(address).alignment = { horizontal: "center", vertical: "middle" };
+  });
+  sheet.getCell("B1").font = { name: "Calibri", size: 16, bold: true, color: { argb: "FF0F2942" } };
+  sheet.getCell("B2").font = { name: "Calibri", size: 13, bold: true, color: { argb: "FF0F2942" } };
+  sheet.getCell("B3").font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF0F2942" } };
+  sheet.getRow(1).height = 28;
+  sheet.getRow(2).height = 22;
+  sheet.getRow(3).height = 20;
+
+  const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer("./assets/logo-mita.png");
+  if (logoData) {
+    try {
+      const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
+      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 54, height: 54 } });
+    } catch {
+      // Logo tidak wajib; export tetap dilanjutkan.
+    }
+  }
+
+  Object.entries(meta).forEach(([label, value], index) => {
+    const row = 5 + Math.floor(index / 2);
+    const column = index % 2 === 0 ? 1 : Math.ceil(columnCount / 2) + 1;
+    const valueColumn = column + 1;
+    const valueEnd = index % 2 === 0 ? Math.ceil(columnCount / 2) : columnCount;
+    sheet.getCell(row, column).value = label;
+    sheet.getCell(row, column).font = { bold: true, color: { argb: "FF0F2942" } };
+    sheet.getCell(row, valueColumn).value = value;
+    sheet.mergeCells(row, valueColumn, row, valueEnd);
+  });
+
+  const headerRow = 8;
+  headers.forEach((header, index) => {
+    const cell = sheet.getCell(headerRow, index + 1);
+    cell.value = header;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F2942" } };
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  });
+  sheet.getRow(headerRow).height = 24;
+
+  rows.forEach((rowValues, rowIndex) => {
+    const rowNumber = headerRow + rowIndex + 1;
+    rowValues.forEach((value, columnIndex) => {
+      const cell = sheet.getCell(rowNumber, columnIndex + 1);
+      cell.value = value;
+      cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left" };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFF4F7FA" : "FFFFFFFF" } };
+    });
+  });
+
+  const lastRow = headerRow + rows.length;
+  for (let row = headerRow; row <= lastRow; row += 1) {
+    for (let column = 1; column <= columnCount; column += 1) {
+      sheet.getCell(row, column).border = {
+        top: { style: "thin", color: { argb: "FFCBD5E1" } },
+        left: { style: "thin", color: { argb: "FFCBD5E1" } },
+        bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+        right: { style: "thin", color: { argb: "FFCBD5E1" } }
+      };
+    }
+  }
+  sheet.autoFilter = { from: { row: headerRow, column: 1 }, to: { row: headerRow, column: columnCount } };
+  sheet.views = [{ state: "frozen", ySplit: headerRow }];
+  sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  sheet.columns.forEach((column, index) => {
+    const longest = Math.max(String(headers[index] || "").length, ...rows.map((row) => String(row[index] ?? "").length));
+    column.width = Math.min(Math.max(longest + 3, 10), 28);
+  });
+  return workbook.xlsx.writeBuffer();
+}
+
 function csvValue(value) {
   const text = String(value ?? "");
   return `"${text.replaceAll('"', '""')}"`;
@@ -98,14 +206,15 @@ export function renderRekap(profile) {
         <label id="rekapStartField" class="master-field" hidden><span>Tanggal Mulai</span><input id="rekapStart" type="date"></label>
         <label id="rekapEndField" class="master-field" hidden><span>Tanggal Akhir</span><input id="rekapEnd" type="date"></label>
         <label class="master-field"><span>Kelas</span><select id="rekapClass"><option value="">Semua Kelas</option></select></label>
-        <label class="master-field"><span>Mata Pelajaran</span><select id="rekapSubject"><option value="">Semua Mapel</option></select></label>
         ${isAdmin ? '<label class="master-field"><span>Guru</span><select id="rekapTeacher"><option value="">Semua Guru</option></select></label>' : ""}
-        <label class="master-field"><span>Siswa</span><select id="rekapStudent"><option value="">Semua Siswa</option></select></label>
+        <label class="master-field"><span>Mata Pelajaran</span><select id="rekapSubject"><option value="">Semua Mapel</option></select></label>
+        <label class="master-field"><span>Siswa</span><input id="rekapStudentSearch" list="rekapStudentOptions" placeholder="Ketik nama siswa..."><datalist id="rekapStudentOptions"></datalist></label>
       </div>
 
       <div class="rekap-actions">
         <button id="rekapLoadButton" class="master-primary-button" type="button">Tampilkan Rekap</button>
         <button id="rekapExcelButton" class="master-secondary-button" type="button" disabled>Export Excel</button>
+        <button id="rekapPdfButton" class="master-secondary-button" type="button" disabled>Download PDF</button>
         <button id="rekapCsvButton" class="master-secondary-button" type="button" disabled>Export CSV</button>
       </div>
       <p id="rekapStatus" class="master-status" role="status" aria-live="polite"></p>
@@ -117,7 +226,8 @@ export function renderRekap(profile) {
           <tbody id="rekapTableBody"><tr><td colspan="9" class="master-empty">Pilih filter lalu tampilkan rekap.</td></tr></tbody>
         </table>
       </div>
-    </section>`;
+    </section>
+    <div id="rekapPrintArea" class="rekap-print-area" aria-hidden="true"></div>`;
 }
 
 export function initRekap(profile) {
@@ -132,10 +242,13 @@ export function initRekap(profile) {
   const classInput = document.querySelector("#rekapClass");
   const subjectInput = document.querySelector("#rekapSubject");
   const teacherInput = isAdmin ? document.querySelector("#rekapTeacher") : null;
-  const studentInput = document.querySelector("#rekapStudent");
+  const studentInput = document.querySelector("#rekapStudentSearch");
+  const studentDatalist = document.querySelector("#rekapStudentOptions");
   const loadButton = document.querySelector("#rekapLoadButton");
   const excelButton = document.querySelector("#rekapExcelButton");
+  const pdfButton = document.querySelector("#rekapPdfButton");
   const csvButton = document.querySelector("#rekapCsvButton");
+  const printArea = document.querySelector("#rekapPrintArea");
   const statusLabel = document.querySelector("#rekapStatus");
   const summaryElement = document.querySelector("#rekapSummary");
   const tableBody = document.querySelector("#rekapTableBody");
@@ -145,6 +258,7 @@ export function initRekap(profile) {
   let subjects = [];
   let teachers = [];
   let students = [];
+  let studentOptions = [];
   let academicYear = "";
   let currentRows = [];
   let sortKey = "name";
@@ -192,18 +306,45 @@ export function initRekap(profile) {
     classInput.innerHTML = '<option value="">Semua Kelas</option>' + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
   }
 
+  function updateTeacherOptions() {
+    if (!isAdmin) return;
+    const selectedClass = classInput.value;
+    const teacherIds = new Set(assignments
+      .filter((item) => !selectedClass || item.classId === selectedClass)
+      .map((item) => item.teacherId));
+    const options = selectedClass
+      ? teachers.filter((item) => teacherIds.has(item.id))
+      : teachers;
+    teacherInput.innerHTML = '<option value="">Semua Guru</option>' + options
+      .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
+      .join("");
+  }
+
   function updateSubjectOptions() {
     const selectedClass = classInput.value;
-    let options = subjects;
+    const selectedTeacher = isAdmin ? teacherInput.value : profile.teacherId;
+    let filteredAssignments = assignments.filter((item) => !selectedClass || item.classId === selectedClass);
+    if (selectedTeacher) filteredAssignments = filteredAssignments.filter((item) => item.teacherId === selectedTeacher);
+    const subjectIds = new Set(filteredAssignments.map((item) => item.subjectId));
+    let options = selectedClass || selectedTeacher
+      ? subjects.filter((item) => subjectIds.has(item.id))
+      : subjects;
+
     if (!isAdmin) {
       const classData = classes.find((item) => item.id === selectedClass);
       const isHomeroom = classData?.homeroomTeacherId === profile.teacherId;
-      const assignedSubjectIds = new Set(assignments
-        .filter((item) => item.teacherId === profile.teacherId && (!selectedClass || item.classId === selectedClass))
-        .map((item) => item.subjectId));
-      options = subjects.filter((item) => isHomeroom || assignedSubjectIds.has(item.id));
+      if (isHomeroom) options = subjects;
     }
-    subjectInput.innerHTML = '<option value="">Semua Mapel</option>' + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+    subjectInput.innerHTML = '<option value="">Semua Mapel</option>' + options
+      .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
+      .join("");
+  }
+
+  function selectedStudentId() {
+    const value = studentInput.value.trim();
+    if (!value) return "";
+    const option = studentOptions.find((item) => item.label === value || item.id === value);
+    return option?.id || "";
   }
 
   async function loadStudentOptions() {
@@ -215,9 +356,12 @@ export function initRekap(profile) {
       students = snapshot.docs.map(normalizeStudent)
         .filter((item) => item.status === "Aktif" && (!academicYear || !item.academicYear || item.academicYear === academicYear))
         .filter((item) => isAdmin || allowedClasses().some((itemClass) => itemClass.id === item.classId));
-      studentInput.innerHTML = '<option value="">Semua Siswa</option>' + students
+      studentOptions = students
         .sort((a, b) => a.name.localeCompare(b.name, "id"))
-        .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${escapeHtml(className(item.classId))}</option>`)
+        .map((item) => ({ id: item.id, label: `${item.name} · ${className(item.classId)}` }));
+      studentInput.value = "";
+      studentDatalist.innerHTML = studentOptions
+        .map((item) => `<option value="${escapeHtml(item.label)}"></option>`)
         .join("");
     } catch (error) {
       setStatus("Filter siswa gagal dimuat. Periksa akses Firestore.", true);
@@ -250,10 +394,8 @@ export function initRekap(profile) {
       teachers = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
       academicYear = academicSnapshot.exists() && typeof academicSnapshot.data().academicYear === "string" ? academicSnapshot.data().academicYear : "";
       renderClassOptions();
+      updateTeacherOptions();
       updateSubjectOptions();
-      if (isAdmin) {
-        teacherInput.innerHTML = '<option value="">Semua Guru</option>' + teachers.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
-      }
       await loadStudentOptions();
       accessLabel.textContent = isAdmin ? "Akses: semua kelas" : "Akses: kelas penugasan/wali kelas";
       setStatus("");
@@ -353,7 +495,7 @@ export function initRekap(profile) {
       const selectedClass = classInput.value;
       const selectedSubject = subjectInput.value;
       const selectedTeacher = isAdmin ? teacherInput.value : profile.teacherId;
-      const selectedStudent = studentInput.value;
+      const selectedStudent = selectedStudentId();
       setStatus("Menghitung rekap absensi...");
       loadButton.disabled = true;
       const [sessions, relevantStudents] = await Promise.all([
@@ -400,7 +542,23 @@ export function initRekap(profile) {
     }
   }
 
-  function exportRows(format) {
+  function getPeriodLabel() {
+    const range = getDateRange();
+    return periodMode.value === "month"
+      ? `BULAN ${monthInput.value}`
+      : `PERIODE ${range.start} s.d. ${range.end}`;
+  }
+
+  function getFilterLabels() {
+    return {
+      classLabel: classInput.options[classInput.selectedIndex]?.text || "Semua Kelas",
+      teacherLabel: isAdmin ? teacherInput.options[teacherInput.selectedIndex]?.text || "Semua Guru" : profile.displayName || "Guru",
+      subjectLabel: subjectInput.options[subjectInput.selectedIndex]?.text || "Semua Mapel",
+      studentLabel: studentInput.value.trim() || "Semua Siswa"
+    };
+  }
+
+  async function exportRows(format) {
     if (!currentRows.length) return;
     const rows = sortRows();
     const header = ["NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Persentase", "Keterangan"];
@@ -411,24 +569,70 @@ export function initRekap(profile) {
       downloadBlob(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), `REKAP_ABSENSI_${date}.csv`);
       return;
     }
-    if (!window.XLSX) {
-      setStatus("Parser Excel belum tersedia. Gunakan export CSV.", true);
-      return;
+
+    try {
+      const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
+      const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
+      const labels = getFilterLabels();
+      const output = await createProfessionalWorkbook({
+        title: "REKAP ABSENSI",
+        schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
+        periodLabel: getPeriodLabel(),
+        meta: {
+          "Kelas": labels.classLabel,
+          "Guru": labels.teacherLabel,
+          "Mapel": labels.subjectLabel,
+          "Siswa": labels.studentLabel,
+          "Tanggal Export": new Date().toLocaleString("id-ID")
+        },
+        headers: header,
+        rows: data,
+        sheetName: "Rekap Absensi",
+        logoUrl: schoolData.logoUrl || ""
+      });
+      downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `REKAP_ABSENSI_${date}.xlsx`);
+      setStatus("Export Excel berhasil dibuat.");
+    } catch (error) {
+      setStatus(error.message || "Export Excel gagal dibuat.", true);
+      console.error(error);
     }
-    const sheet = window.XLSX.utils.aoa_to_sheet([header, ...data]);
-    sheet["!cols"] = [{ wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 24 }];
-    const workbook = window.XLSX.utils.book_new();
-    window.XLSX.utils.book_append_sheet(workbook, sheet, "Rekap Absensi");
-    window.XLSX.writeFile(workbook, `REKAP_ABSENSI_${date}.xlsx`);
+  }
+
+  async function exportPdf() {
+    if (!currentRows.length) return;
+    pdfButton.disabled = true;
+    pdfButton.textContent = "Menyiapkan PDF...";
+    try {
+      const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
+      const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
+      const labels = getFilterLabels();
+      const rows = sortRows();
+      const logoUrl = schoolData.logoUrl || "./assets/logo-mita.png";
+      printArea.innerHTML = `
+        <header><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah" onerror="this.style.display='none'"><div><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p>${escapeHtml(getPeriodLabel())}</p></div></header>
+        <div class="rekap-print-meta"><span><strong>Kelas:</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Guru:</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Mapel:</strong> ${escapeHtml(labels.subjectLabel)}</span><span><strong>Siswa:</strong> ${escapeHtml(labels.studentLabel)}</span></div>
+        <table><thead><tr><th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>%</th><th>Keterangan</th></tr></thead><tbody>${rows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.hadir}</td><td>${row.sakit}</td><td>${row.izin}</td><td>${row.alpa}</td><td>${row.persentase}%</td><td>${escapeHtml(row.keterangan)}</td></tr>`).join("")}</tbody></table>`;
+      window.print();
+      setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
+    } catch (error) {
+      setStatus("PDF gagal disiapkan.", true);
+      console.error(error);
+    } finally {
+      pdfButton.disabled = false;
+      pdfButton.textContent = "Download PDF";
+    }
   }
 
   periodMode.addEventListener("change", setPeriodMode);
   classInput.addEventListener("change", () => {
+    updateTeacherOptions();
     updateSubjectOptions();
     loadStudentOptions();
   });
+  teacherInput?.addEventListener("change", updateSubjectOptions);
   loadButton.addEventListener("click", loadReport);
   excelButton.addEventListener("click", () => exportRows("xlsx"));
+  pdfButton.addEventListener("click", exportPdf);
   csvButton.addEventListener("click", () => exportRows("csv"));
   document.querySelectorAll("[data-rekap-sort]").forEach((header) => {
     header.addEventListener("click", () => {
