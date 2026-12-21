@@ -213,6 +213,12 @@ export function initEkskul(profile) {
     return [...students].sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
   }
 
+  function studentClassName(student) {
+    const className = String(student.className || "").trim();
+    if (className && className !== "-") return className;
+    return classes.find((item) => item.id === student.classId)?.name || "Tidak diketahui";
+  }
+
   function fillActivitySelects() {
     const sorted = [...extracurriculars].sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
     const active = sorted.filter((item) => item.isActive);
@@ -248,7 +254,7 @@ export function initEkskul(profile) {
     const members = sortedStudents().filter((student) => memberIds.has(student.id));
     const classOptions = [...classes].sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
     memberPanel.hidden = false;
-    memberPanel.innerHTML = `<div class="ekskul-member-heading"><div><p class="page-eyebrow">ANGGOTA KEGIATAN</p><h2>${escapeHtml(activity.name)}</h2><p>${escapeHtml(activity.description || "")}</p></div>${managed ? `<button class="master-secondary-button" type="button" data-ekskul-members-toggle>${memberEditOpen ? "Tutup Daftar Siswa" : "+ Tambah Anggota"}</button>` : ""}</div><div class="ekskul-member-list">${members.length ? members.map((student) => `<div class="ekskul-member-row"><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN tidak tersedia")}</small></span><span>${escapeHtml(student.className || "-")}</span>${managed ? `<button type="button" data-ekskul-remove-member="${escapeHtml(student.id)}" aria-label="Hapus ${escapeHtml(student.name)} dari anggota">Keluarkan</button>` : ""}</div>`).join("") : '<p class="master-empty">Belum ada anggota.</p>'}</div>${managed && memberEditOpen ? `<div class="ekskul-member-editor"><div class="ekskul-member-filters"><label class="master-search"><span class="sr-only">Cari nama atau NISN</span><input id="ekskulMemberSearch" type="search" placeholder="Cari nama atau NISN..."></label><label class="master-filter"><span>Kelas</span><select id="ekskulMemberClass"><option value="">Semua Kelas</option>${classOptions.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label></div><div class="ekskul-member-filters"><label><input id="ekskulMemberSelectVisible" type="checkbox"> Pilih semua siswa yang tampil</label><span id="ekskulMemberSelectedCount" class="master-count" aria-live="polite">Terpilih: ${memberDraft.size} siswa</span></div><div id="ekskulMemberCandidates" class="ekskul-member-candidates"></div><button type="button" class="master-primary-button" data-ekskul-save-members>Simpan Anggota</button></div>` : ""}`;
+    memberPanel.innerHTML = `<div class="ekskul-member-heading"><div><p class="page-eyebrow">ANGGOTA KEGIATAN</p><h2>${escapeHtml(activity.name)}</h2><p>${escapeHtml(activity.description || "")}</p></div>${managed ? `<button class="master-secondary-button" type="button" data-ekskul-members-toggle>${memberEditOpen ? "Tutup Daftar Siswa" : "+ Tambah Anggota"}</button>` : ""}</div><div class="ekskul-member-list">${members.length ? members.map((student) => `<div class="ekskul-member-row"><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN tidak tersedia")}</small></span><span>Kelas ${escapeHtml(studentClassName(student))}</span>${managed ? `<button type="button" data-ekskul-remove-member="${escapeHtml(student.id)}" aria-label="Hapus ${escapeHtml(student.name)} dari anggota">Keluarkan</button>` : ""}</div>`).join("") : '<p class="master-empty">Belum ada anggota.</p>'}</div>${managed && memberEditOpen ? `<div class="ekskul-member-editor"><div class="ekskul-member-filters"><label class="master-search"><span class="sr-only">Cari nama atau NISN</span><input id="ekskulMemberSearch" type="search" placeholder="Cari nama atau NISN..."></label><label class="master-filter"><span>Kelas</span><select id="ekskulMemberClass"><option value="">Semua Kelas</option>${classOptions.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label></div><div class="ekskul-member-filters"><label><input id="ekskulMemberSelectVisible" type="checkbox"> Pilih semua siswa yang tampil</label><span id="ekskulMemberSelectedCount" class="master-count" aria-live="polite">Terpilih: ${memberDraft.size} siswa</span></div><div id="ekskulMemberCandidates" class="ekskul-member-candidates"></div><button type="button" class="master-primary-button" data-ekskul-save-members>Simpan Anggota</button></div>` : ""}`;
     renderMemberCandidates();
   }
 
@@ -257,7 +263,7 @@ export function initEkskul(profile) {
     if (!candidateList || !memberEditOpen) return;
     const selected = memberDraft;
     const filtered = filteredMemberCandidates();
-    candidateList.innerHTML = filtered.length ? filtered.map((student) => `<label class="ekskul-candidate"><input type="checkbox" value="${escapeHtml(student.id)}" ${selected.has(student.id) ? "checked" : ""}><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · ${escapeHtml(student.className || "-")}</small></span></label>`).join("") : '<p class="master-empty">Tidak ada siswa yang cocok.</p>';
+    candidateList.innerHTML = filtered.length ? filtered.map((student) => `<label class="ekskul-candidate"><input type="checkbox" value="${escapeHtml(student.id)}" ${selected.has(student.id) ? "checked" : ""}><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · Kelas ${escapeHtml(studentClassName(student))}</small></span></label>`).join("") : '<p class="master-empty">Tidak ada siswa yang cocok.</p>';
     updateMemberSelectionSummary(filtered);
   }
 
@@ -482,7 +488,7 @@ export function initEkskul(profile) {
     } else {
       attendanceList.innerHTML = members.map((student, index) => {
         const code = attendanceRecords.get(student.id) || "";
-        return `<article class="ekskul-attendance-row" data-ekskul-student="${escapeHtml(student.id)}"><span class="ekskul-attendance-number">${index + 1}</span><span class="ekskul-attendance-person"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · ${escapeHtml(student.className || "-")}</small></span><span class="ekskul-status-options" role="group" aria-label="Status ${escapeHtml(student.name)}">${STATUS_OPTIONS.map((option) => `<button type="button" class="ekskul-status-button ekskul-status--${option.code.toLowerCase()} ${code === option.code ? "is-selected" : ""}" data-ekskul-status="${option.code}" data-student="${escapeHtml(student.id)}" aria-pressed="${code === option.code}">${option.code}</button>`).join("")}</span></article>`;
+        return `<article class="ekskul-attendance-row" data-ekskul-student="${escapeHtml(student.id)}"><span class="ekskul-attendance-number">${index + 1}</span><span class="ekskul-attendance-person"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · Kelas ${escapeHtml(studentClassName(student))}</small></span><span class="ekskul-status-options" role="group" aria-label="Status ${escapeHtml(student.name)}">${STATUS_OPTIONS.map((option) => `<button type="button" class="ekskul-status-button ekskul-status--${option.code.toLowerCase()} ${code === option.code ? "is-selected" : ""}" data-ekskul-status="${option.code}" data-student="${escapeHtml(student.id)}" aria-pressed="${code === option.code}">${option.code}</button>`).join("")}</span></article>`;
       }).join("");
     }
     presentAllButton.disabled = Boolean(existingSession) && !attendanceEditMode;
@@ -618,7 +624,7 @@ export function initEkskul(profile) {
       recapRows = [...totals.entries()].map(([studentId, count]) => {
         const student = studentMap.get(studentId) || { id: studentId, nisn: "", name: studentId, className: "-" };
         const recorded = count.H + count.S + count.I + count.A;
-        return { id: studentId, nisn: student.nisn, name: student.name, className: student.className || "-", ...count, percentage: recorded ? Math.round(count.H / recorded * 1000) / 10 : 0 };
+        return { id: studentId, nisn: student.nisn, name: student.name, className: studentClassName(student), ...count, percentage: recorded ? Math.round(count.H / recorded * 1000) / 10 : 0 };
       }).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
       recapRange = range;
       recapBody.innerHTML = recapRows.length ? recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td><strong>${escapeHtml(row.name)}</strong></td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("") : '<tr><td colspan="9" class="master-empty">Tidak ada anggota pada ekskul ini.</td></tr>';
