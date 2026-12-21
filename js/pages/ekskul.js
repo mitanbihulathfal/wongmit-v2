@@ -18,6 +18,11 @@ const STATUS_OPTIONS = [
   { code: "I", label: "Izin" },
   { code: "A", label: "Alpa" }
 ];
+const GURU_EKSKUL_ROLE_VALUES = ["Guru Ekskul", "GuruEkskul", "guru ekskul", "guru_ekskul", "Guru_Ekskul", "GURU EKSKUL", "GURU_EKSKUL", "guru-ekskul", "Guru-Ekskul", "GURU-EKSKUL"];
+
+function normalizedRole(value) {
+  return String(value || "").toLocaleLowerCase("id").replace(/[\s_-]+/g, "");
+}
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -95,8 +100,8 @@ async function getLocalLogoBase64() {
 }
 
 export function renderEkskul(profile) {
-  const role = String(profile.role || "").toLowerCase();
-  const canEdit = role === "admin" || ["kepsek", "kepala sekolah", "kepala_sekolah"].includes(role);
+  const roles = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])].map(normalizedRole);
+  const canEdit = roles.includes("admin") || roles.some((role) => ["kepsek", "kepalasekolah"].includes(role));
   return `
     <section id="ekskulPage" class="ekskul-page" aria-labelledby="ekskulTitle">
       <div class="master-page-header"><div><p class="page-eyebrow">KEGIATAN SISWA</p><h1 id="ekskulTitle" class="page-title">Ekstrakurikuler</h1><p class="page-description">Kelola pembina, anggota, absensi, dan rekap kegiatan ekstrakurikuler.</p></div><button id="ekskulAddButton" class="master-primary-button" type="button" ${canEdit ? "" : "hidden"}>+ Tambah Ekskul</button></div>
@@ -139,7 +144,7 @@ export function renderEkskul(profile) {
       <dialog id="ekskulDialog" class="master-dialog">
         <form id="ekskulForm" class="master-dialog-form">
           <header class="master-dialog-header"><div><p class="page-eyebrow">DATA EKSTRAKURIKULER</p><h2 id="ekskulDialogTitle">Tambah Ekskul</h2></div><button type="button" id="ekskulDialogClose" class="master-icon-button" aria-label="Tutup">×</button></header>
-          <div class="master-dialog-body"><label class="master-field"><span>Nama Ekskul</span><input id="ekskulName" maxlength="100" required placeholder="Contoh: Pramuka"></label><label class="master-field"><span>Deskripsi</span><textarea id="ekskulDescription" rows="3" maxlength="500"></textarea></label><label id="ekskulCoachField" class="master-field"><span>Pembina</span><select id="ekskulCoach"></select></label><p id="ekskulFormStatus" class="master-status" role="status" aria-live="polite"></p></div>
+          <div class="master-dialog-body"><label class="master-field"><span>Nama Ekskul</span><input id="ekskulName" maxlength="100" required placeholder="Contoh: Pramuka"></label><label class="master-field"><span>Deskripsi</span><textarea id="ekskulDescription" rows="3" maxlength="500"></textarea></label><div id="ekskulCoachField" class="master-field"><span>Pembina (Guru Ekskul)</span><div id="ekskulCoachOptions" class="ekskul-coach-options"></div><small id="ekskulCoachEmpty" class="ekskul-coach-empty" hidden>Belum ada akun dengan peran Guru Ekskul. Atur peran guru di menu Master Guru / Pengguna terlebih dahulu.</small></div><p id="ekskulFormStatus" class="master-status" role="status" aria-live="polite"></p></div>
           <footer class="master-dialog-footer"><button type="button" id="ekskulCancel" class="master-secondary-button">Batal</button><button id="ekskulSave" class="master-primary-button" type="submit">Simpan Ekskul</button></footer>
         </form>
       </dialog>
@@ -150,11 +155,11 @@ export function renderEkskul(profile) {
 export function initEkskul(profile) {
   const root = document.querySelector("#ekskulPage");
   if (!root) return;
-  const role = String(profile.role || "").toLowerCase();
-  const isAdmin = role === "admin";
-  const isHeadmaster = ["kepsek", "kepala sekolah", "kepala_sekolah"].includes(role);
+  const roles = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])].map(normalizedRole);
+  const isAdmin = roles.includes("admin");
+  const isHeadmaster = roles.some((role) => ["kepsek", "kepalasekolah"].includes(role));
   const canManageAll = isAdmin || isHeadmaster;
-  const isGuru = role.includes("guru") || role === "wali kelas";
+  const isGuru = roles.some((role) => ["guru", "gurumapel", "walikelas", "guruekskul", "kepalasekolah"].includes(role));
   const statusLabel = root.querySelector("#ekskulStatus");
   const cardsElement = root.querySelector("#ekskulCards");
   const memberPanel = root.querySelector("#ekskulMemberPanel");
@@ -162,7 +167,8 @@ export function initEkskul(profile) {
   const form = root.querySelector("#ekskulForm");
   const nameInput = root.querySelector("#ekskulName");
   const descriptionInput = root.querySelector("#ekskulDescription");
-  const coachSelect = root.querySelector("#ekskulCoach");
+  const coachOptions = root.querySelector("#ekskulCoachOptions");
+  const coachEmptyNotice = root.querySelector("#ekskulCoachEmpty");
   const coachField = root.querySelector("#ekskulCoachField");
   const attendanceSelect = root.querySelector("#ekskulAttendanceSelect");
   const attendanceClassSelect = root.querySelector("#ekskulAttendanceClass");
@@ -215,7 +221,7 @@ export function initEkskul(profile) {
   }
 
   function canManage(item) {
-    return canManageAll || item?.coachUid === profile.uid;
+    return canManageAll || coachUidsFor(item).includes(profile.uid);
   }
 
   function canRecordAttendance(item) {
@@ -228,6 +234,22 @@ export function initEkskul(profile) {
 
   function coachNameFor(uid, fallback = "") {
     return coachNames.get(uid) || fallback || "Pembina belum ditentukan";
+  }
+
+  function coachUidsFor(activity) {
+    const values = Array.isArray(activity?.coachUids) ? activity.coachUids.filter(Boolean) : [];
+    if (activity?.coachUid && !values.includes(activity.coachUid)) values.unshift(activity.coachUid);
+    return [...new Set(values)];
+  }
+
+  function coachNamesFor(activity) {
+    const uids = coachUidsFor(activity);
+    const names = Array.isArray(activity?.coachNames) ? activity.coachNames : [];
+    return uids.map((uid, index) => coachNameFor(uid, names[index] || (uid === activity?.coachUid ? activity.coachName : "")));
+  }
+
+  function coachNamesLabel(activity) {
+    return coachNamesFor(activity).join(", ") || activity?.coachName || "Pembina belum ditentukan";
   }
 
   function sortedStudents() {
@@ -263,7 +285,7 @@ export function initEkskul(profile) {
       memberPanel.hidden = true;
       return;
     }
-    cardsElement.innerHTML = active.map((item) => `<article class="ekskul-card ${item.id === selectedExtracurricularId ? "is-selected" : ""}"><button class="ekskul-card-main" type="button" data-ekskul-select="${escapeHtml(item.id)}"><span class="ekskul-card-mark" aria-hidden="true">✦</span><span class="ekskul-card-copy"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.description || "Kegiatan ekstrakurikuler")}</small><small>Pembina: ${escapeHtml(coachNameFor(item.coachUid, item.coachName))} · ${item.memberIds.length} anggota</small></span></button><div class="ekskul-card-actions">${canManage(item) ? `<button type="button" data-ekskul-edit="${escapeHtml(item.id)}">Edit</button><button type="button" data-ekskul-delete="${escapeHtml(item.id)}">Hapus</button>` : '<span class="master-count">Lihat</span>'}</div></article>`).join("");
+    cardsElement.innerHTML = active.map((item) => `<article class="ekskul-card ${item.id === selectedExtracurricularId ? "is-selected" : ""}"><button class="ekskul-card-main" type="button" data-ekskul-select="${escapeHtml(item.id)}"><span class="ekskul-card-mark" aria-hidden="true">✦</span><span class="ekskul-card-copy"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.description || "Kegiatan ekstrakurikuler")}</small><small>Pembina: ${escapeHtml(coachNamesLabel(item))} · ${item.memberIds.length} anggota</small></span></button><div class="ekskul-card-actions">${canManage(item) ? `<button type="button" data-ekskul-edit="${escapeHtml(item.id)}">Edit</button><button type="button" data-ekskul-delete="${escapeHtml(item.id)}">Hapus</button>` : '<span class="master-count">Lihat</span>'}</div></article>`).join("");
     if (selectedExtracurricularId && active.some((item) => item.id === selectedExtracurricularId)) renderMemberPanel();
     else memberPanel.hidden = true;
   }
@@ -347,39 +369,59 @@ export function initEkskul(profile) {
         getDoc(doc(db, "settings", "academic")),
         getDoc(doc(db, "settings", "school"))
       ];
-      if (isAdmin) requests.push(getDocs(collection(db, "users")));
+      if (canManageAll) {
+        requests.push(isAdmin
+          ? getDocs(collection(db, "users"))
+          : Promise.all(GURU_EKSKUL_ROLE_VALUES.flatMap((value) => [
+            getDocs(query(collection(db, "users"), where("role", "==", value))),
+            getDocs(query(collection(db, "users"), where("roles", "array-contains", value)))
+          ])));
+      }
       const results = await Promise.all(requests);
       const [activitySnapshot, studentSnapshot, classSnapshot, teacherSnapshot, academicSnapshot, schoolSnapshot, userSnapshot] = results;
-      extracurriculars = activitySnapshot.docs.map((snapshot) => ({
-        id: snapshot.id,
-        name: snapshot.data().name || snapshot.id,
-        description: snapshot.data().description || "",
-        coachUid: snapshot.data().coachUid || "",
-        coachName: snapshot.data().coachName || "",
-        memberIds: Array.isArray(snapshot.data().memberIds) ? snapshot.data().memberIds : [],
-        isActive: snapshot.data().isActive !== false,
-        createdByUid: snapshot.data().createdByUid || "",
-        createdByName: snapshot.data().createdByName || "",
-        createdAt: snapshot.data().createdAt || null
-      }));
+      extracurriculars = activitySnapshot.docs.map((snapshot) => {
+        const data = snapshot.data();
+        const coachUids = Array.isArray(data.coachUids) ? data.coachUids.filter(Boolean) : data.coachUid ? [data.coachUid] : [];
+        const coachNames = Array.isArray(data.coachNames) ? data.coachNames : data.coachName ? [data.coachName] : [];
+        return {
+          id: snapshot.id,
+          name: data.name || snapshot.id,
+          description: data.description || "",
+          coachUids: [...new Set(coachUids)],
+          coachNames,
+          coachUid: data.coachUid || coachUids[0] || "",
+          coachName: data.coachName || coachNames[0] || "",
+          memberIds: Array.isArray(data.memberIds) ? data.memberIds : [],
+          isActive: data.isActive !== false,
+          createdByUid: data.createdByUid || "",
+          createdByName: data.createdByName || "",
+          createdAt: data.createdAt || null
+        };
+      });
       students = studentSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data(), name: snapshot.data().name || snapshot.id, nisn: snapshot.data().nisn || "", classId: snapshot.data().classId || "", className: snapshot.data().className || "", status: snapshot.data().status || "Aktif" })).filter((student) => student.status === "Aktif");
       classes = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
       coachNames = new Map();
-      coaches = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, uid: snapshot.data().uid || "", teacherId: snapshot.id, isActive: snapshot.data().status !== "Nonaktif" }));
-      teachersToMap(coaches, coachNames);
-      if (isAdmin && userSnapshot) {
-        userSnapshot.docs.forEach((snapshot) => {
+      const teacherList = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, uid: snapshot.data().uid || "", teacherId: snapshot.id, isActive: snapshot.data().status !== "Nonaktif" }));
+      teachersToMap(teacherList, coachNames);
+      coaches = [];
+      if (canManageAll && userSnapshot) {
+        const userDocuments = Array.isArray(userSnapshot) ? userSnapshot.flatMap((snapshot) => snapshot.docs) : userSnapshot.docs;
+        const seenCoachUids = new Set();
+        userDocuments.forEach((snapshot) => {
           const data = snapshot.data();
-          const role = String(data.role || "").toLowerCase();
-          if (data.isActive === true && (role.includes("guru") || role === "wali kelas" || role === "kepala sekolah")) {
-            const teacher = coaches.find((item) => item.id === data.teacherId || item.uid === snapshot.id);
-            const name = data.displayName || teacher?.name || snapshot.id;
-            coachNames.set(snapshot.id, name);
-            if (!coaches.some((item) => item.uid === snapshot.id)) coaches.push({ id: data.teacherId || snapshot.id, uid: snapshot.id, name, teacherId: data.teacherId || "", isActive: true });
-          }
+          const assignedRoles = [data.role, ...(Array.isArray(data.roles) ? data.roles : [])];
+          const roleIsGuruEkskul = assignedRoles.some((value) => normalizedRole(value) === "guruekskul");
+          if (data.isActive !== true || !roleIsGuruEkskul || seenCoachUids.has(snapshot.id)) return;
+          const teacher = teacherList.find((item) => item.id === data.teacherId || item.uid === snapshot.id);
+          const uid = String(data.uid || snapshot.id);
+          const name = data.displayName || data.name || teacher?.name || uid;
+          seenCoachUids.add(snapshot.id);
+          coachNames.set(snapshot.id, name);
+          coachNames.set(uid, name);
+          coaches.push({ id: data.teacherId || teacher?.id || snapshot.id, uid: snapshot.id, name, teacherId: data.teacherId || teacher?.id || "", isActive: true });
         });
       }
-      if (profile.uid) coachNames.set(profile.uid, profile.displayName || coachNames.get(profile.uid) || profile.uid);
+      if (profile.uid) coachNames.set(profile.uid, profile.displayName || profile.name || coachNames.get(profile.uid) || profile.uid);
       academicYear = academicSnapshot.exists() ? academicSnapshot.data().academicYear || "" : "";
       schoolName = schoolSnapshot.exists() ? schoolSnapshot.data().name || schoolName : schoolName;
       selectedExtracurricularId = extracurriculars.some((item) => item.id === selectedExtracurricularId && item.isActive) ? selectedExtracurricularId : "";
@@ -410,16 +452,12 @@ export function initEkskul(profile) {
     root.querySelector("#ekskulFormStatus").textContent = "";
     coachField.hidden = !canManageAll;
     if (canManageAll) {
-      const available = coaches.filter((coach) => coach.uid);
-      const currentUid = activity?.coachUid || "";
-      const options = available.map((coach) => `<option value="${escapeHtml(coach.uid)}">${escapeHtml(coach.name)}</option>`);
-      if (currentUid && !available.some((coach) => coach.uid === currentUid)) options.unshift(`<option value="${escapeHtml(currentUid)}">${escapeHtml(activity.coachName || currentUid)}</option>`);
-      coachSelect.innerHTML = `<option value="" ${currentUid ? "" : "selected"}>-- Pilih Pembina / Guru --</option>${options.join("")}`;
-      coachSelect.required = true;
-      coachSelect.value = currentUid;
-    } else {
-      coachSelect.required = false;
-      coachSelect.value = profile.uid || "";
+      const assignedUids = new Set(coachUidsFor(activity));
+      const available = coaches.filter((coach) => coach.uid && coach.isActive);
+      coachOptions.innerHTML = available.length
+        ? available.map((coach) => `<label class="ekskul-coach-option"><input type="checkbox" data-ekskul-coach value="${escapeHtml(coach.uid)}" ${assignedUids.has(coach.uid) ? "checked" : ""}><span>${escapeHtml(coach.name)}</span></label>`).join("")
+        : "";
+      coachEmptyNotice.hidden = available.length > 0;
     }
     dialog.showModal();
   }
@@ -431,18 +469,25 @@ export function initEkskul(profile) {
     const existing = extracurriculars.find((item) => item.id === editingExtracurricularId);
     if (existing && !canManage(existing)) return;
     if (existing ? !canManage(existing) : !canManageAll) return;
-    const coachUid = canManageAll ? coachSelect.value : profile.uid;
-    if (canManageAll && !coachUid) {
+    const assignedCoaches = canManageAll
+      ? [...coachOptions.querySelectorAll("[data-ekskul-coach]:checked")].map((input) => coaches.find((coach) => coach.uid === input.value)).filter(Boolean)
+      : coachUidsFor(existing).map((uid, index) => ({ uid, name: coachNameFor(uid, existing?.coachNames?.[index] || existing?.coachName || "Pembina") }));
+    if (!assignedCoaches.length) {
       const formStatus = root.querySelector("#ekskulFormStatus");
-      formStatus.textContent = "Pilih pembina atau guru terlebih dahulu.";
+      formStatus.textContent = "Pilih minimal satu pembina dengan peran Guru Ekskul.";
       formStatus.classList.add("is-error");
-      coachSelect.focus();
+      coachOptions.querySelector("input")?.focus();
       return;
     }
-    const coachName = canManageAll ? coachNameFor(coachUid, profile.displayName || profile.name || "Pembina") : profile.displayName || profile.name || "Pembina";
+    const coachUids = [...new Set(assignedCoaches.map((coach) => coach.uid))];
+    const selectedCoachNames = coachUids.map((uid, index) => assignedCoaches.find((coach) => coach.uid === uid)?.name || coachNameFor(uid, existing?.coachNames?.[index] || "Pembina"));
+    const coachUid = coachUids[0];
+    const coachName = selectedCoachNames[0];
     const payload = {
       name,
       description: descriptionInput.value.trim(),
+      coachUids,
+      coachNames: selectedCoachNames,
       coachUid,
       coachName,
       memberIds: existing?.memberIds || [],
@@ -561,7 +606,7 @@ export function initEkskul(profile) {
       const by = displaySubmitter(existingSession);
       const savedAt = sessionDateTimeLabel(existingSession.updatedAt || existingSession.createdAt);
       attendanceInfo.textContent = existingSession.isSubstitute === true
-        ? `Diabsen oleh Pembina Pengganti: ${by} (menggantikan ${coachNameFor(activity.coachUid, activity.coachName)}) • ${savedAt}`
+        ? `Diabsen oleh Pembina Pengganti: ${by} (menggantikan ${coachNamesLabel(activity)}) • ${savedAt}`
         : `Sudah diabsen oleh: ${by} • ${savedAt}`;
     }
   }
@@ -712,7 +757,7 @@ export function initEkskul(profile) {
     const exportedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
     return {
       activity,
-      coach: coachNameFor(activity.coachUid, activity.coachName),
+      coach: coachNamesLabel(activity),
       period: recapRange ? `${dateLabel(recapRange.start)} – ${dateLabel(recapRange.end)}` : "-",
       semester: semesterForRange(recapRange?.start, recapRange?.end),
       exportedAt

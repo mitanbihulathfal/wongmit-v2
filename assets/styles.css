@@ -340,6 +340,12 @@ button { cursor: pointer; }
 .ekskul-substitute-mode[hidden] { display: none; }
 .ekskul-substitute-mode input { accent-color: var(--navy); height: 16px; margin: 0; width: 16px; }
 .ekskul-substitute-mode span { color: var(--ink); font-size: 12px; font-weight: 700; }
+.ekskul-coach-options { border: 1px solid #dce4ed; border-radius: 6px; display: grid; gap: 1px; max-height: 210px; overflow: auto; padding: 4px; }
+.ekskul-coach-option { align-items: center; background: #fff; border-radius: 4px; color: var(--ink); display: flex; font-size: 12px; gap: 9px; min-height: 36px; padding: 6px 9px; }
+.ekskul-coach-option:hover { background: #f4f7fb; }
+.ekskul-coach-option input { accent-color: var(--navy); height: 16px; margin: 0; width: 16px; }
+.ekskul-coach-empty { background: #fff8e6; border: 1px solid #f0dca3; border-radius: 5px; color: #745b1e; display: block; font-size: 11px; line-height: 1.5; margin-top: 7px; padding: 9px 10px; }
+.ekskul-coach-empty[hidden] { display: none; }
 .ekskul-member-candidates { border: 1px solid #e1e7ef; border-radius: 6px; max-height: 320px; overflow: auto; }
 .ekskul-candidate-table { border-collapse: separate; border-spacing: 0; min-width: 570px; width: 100%; }
 .ekskul-candidate-table th { background: #1e3a5f; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .03em; padding: 9px 11px; position: sticky; text-align: left; text-transform: uppercase; top: 0; white-space: nowrap; z-index: 2; }
