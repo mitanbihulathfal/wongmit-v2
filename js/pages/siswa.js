@@ -46,8 +46,12 @@ async function fetchLogoBuffer(url) {
     const response = await fetch(new URL(url, document.baseURI).href, { mode: "cors" });
     if (!response.ok) return null;
     const blob = await response.blob();
-    const extension = blob.type.includes("jpeg") ? "jpeg" : "png";
-    return { buffer: await blob.arrayBuffer(), extension };
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const isPng = blob.type.includes("png") || (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47);
+    const isJpeg = blob.type.includes("jpeg") || blob.type.includes("jpg") || (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff);
+    if (!isPng && !isJpeg) return null;
+    return { buffer, extension: isJpeg ? "jpeg" : "png" };
   } catch {
     return null;
   }
@@ -87,14 +91,16 @@ async function createProfessionalWorkbook({
   sheet.getRow(3).height = 25;
   sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
-  const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
-  if (logoData) {
-    try {
+  let logoAdded = false;
+  try {
+    const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
+    if (logoData) {
       const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
       sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
-    } catch {
-      // Logo tidak wajib; export tetap dilanjutkan.
+      logoAdded = true;
     }
+  } catch {
+    // Logo tidak wajib; export tetap dilanjutkan.
   }
 
   const metadataCells = [
@@ -155,9 +161,13 @@ async function createProfessionalWorkbook({
     );
     column.width = index === 0 ? 5.5 : Math.max(longest + 3, index === 4 ? 18 : 12);
   });
-
-  const buffer = await workbook.xlsx.writeBuffer();
-  return buffer;
+  try {
+    return await workbook.xlsx.writeBuffer();
+  } catch (error) {
+    if (!logoAdded) throw error;
+    sheet.getImages().forEach((image) => sheet.removeImage(image.imageId));
+    return workbook.xlsx.writeBuffer();
+  }
 }
 
 function normalizeDate(value) {
