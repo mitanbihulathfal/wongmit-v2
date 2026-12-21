@@ -38,6 +38,14 @@ function dateTimeLabel(value) {
     : "waktu tidak tersedia";
 }
 
+function sessionDateTimeLabel(value) {
+  const date = value?.toDate instanceof Function ? value.toDate() : value instanceof Date ? value : value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "hari dan waktu tidak tersedia";
+  const day = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }).format(date);
+  const time = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(date);
+  return `${day} • ${time} WIB`;
+}
+
 function dateLabel(value) {
   if (!value) return "-";
   const [year, month, day] = value.split("-").map(Number);
@@ -88,7 +96,7 @@ async function getLocalLogoBase64() {
 
 export function renderEkskul(profile) {
   const role = String(profile.role || "").toLowerCase();
-  const canEdit = role === "admin" || role.includes("guru") || role === "wali kelas" || role === "kepala sekolah";
+  const canEdit = role === "admin" || ["kepsek", "kepala sekolah", "kepala_sekolah"].includes(role);
   return `
     <section id="ekskulPage" class="ekskul-page" aria-labelledby="ekskulTitle">
       <div class="master-page-header"><div><p class="page-eyebrow">KEGIATAN SISWA</p><h1 id="ekskulTitle" class="page-title">Ekstrakurikuler</h1><p class="page-description">Kelola pembina, anggota, absensi, dan rekap kegiatan ekstrakurikuler.</p></div><button id="ekskulAddButton" class="master-primary-button" type="button" ${canEdit ? "" : "hidden"}>+ Tambah Ekskul</button></div>
@@ -105,14 +113,12 @@ export function renderEkskul(profile) {
       </section>
 
       <section id="ekskulPanelAttendance" class="ekskul-tab-panel" role="tabpanel" aria-labelledby="ekskulTabAttendance" hidden>
-        <div class="ekskul-controls">
+        <div class="ekskul-controls ekskul-attendance-controls">
           <label class="master-field"><span>Ekstrakurikuler</span><select id="ekskulAttendanceSelect"><option value="">Pilih ekskul</option></select></label>
+          <label class="master-field"><span>Kelas</span><select id="ekskulAttendanceClass"><option value="">Semua Kelas</option></select></label>
           <label class="master-field"><span>Tanggal</span><input id="ekskulAttendanceDate" type="date"></label>
         </div>
-        <div id="ekskulSubstituteModeWrap" class="ekskul-substitute-mode" hidden>
-          <label><input id="ekskulSubstituteMode" type="checkbox" disabled> <span>Mode Pembina Pengganti</span></label>
-          <label class="master-field"><span>Catatan pengganti (opsional)</span><input id="ekskulSubstituteNote" type="text" maxlength="300" placeholder="Keterangan singkat"></label>
-        </div>
+        <label id="ekskulSubstituteModeWrap" class="attendance-substitute-toggle ekskul-substitute-mode" hidden><input id="ekskulSubstituteMode" type="checkbox"><span>Mode Pembina Pengganti</span></label>
         <p id="ekskulSessionInfo" class="ekskul-session-info" hidden></p>
         <div id="ekskulAttendanceList" class="ekskul-attendance-list"><p class="master-empty">Pilih ekskul dan tanggal.</p></div>
         <div class="ekskul-attendance-actions"><button id="ekskulPresentAll" class="master-secondary-button" type="button" disabled>Hadir Semua</button><button id="ekskulSaveAttendance" class="master-primary-button" type="button" disabled>Simpan Absen</button><button id="ekskulDeleteAttendance" class="master-secondary-button ekskul-delete-button" type="button" hidden>Hapus Sesi</button></div>
@@ -144,7 +150,11 @@ export function renderEkskul(profile) {
 export function initEkskul(profile) {
   const root = document.querySelector("#ekskulPage");
   if (!root) return;
-  const isAdmin = profile.role === "admin";
+  const role = String(profile.role || "").toLowerCase();
+  const isAdmin = role === "admin";
+  const isHeadmaster = ["kepsek", "kepala sekolah", "kepala_sekolah"].includes(role);
+  const canManageAll = isAdmin || isHeadmaster;
+  const isGuru = role.includes("guru") || role === "wali kelas";
   const statusLabel = root.querySelector("#ekskulStatus");
   const cardsElement = root.querySelector("#ekskulCards");
   const memberPanel = root.querySelector("#ekskulMemberPanel");
@@ -155,12 +165,12 @@ export function initEkskul(profile) {
   const coachSelect = root.querySelector("#ekskulCoach");
   const coachField = root.querySelector("#ekskulCoachField");
   const attendanceSelect = root.querySelector("#ekskulAttendanceSelect");
+  const attendanceClassSelect = root.querySelector("#ekskulAttendanceClass");
   const attendanceDate = root.querySelector("#ekskulAttendanceDate");
   const attendanceList = root.querySelector("#ekskulAttendanceList");
   const attendanceInfo = root.querySelector("#ekskulSessionInfo");
   const substituteModeWrap = root.querySelector("#ekskulSubstituteModeWrap");
   const substituteMode = root.querySelector("#ekskulSubstituteMode");
-  const substituteNote = root.querySelector("#ekskulSubstituteNote");
   const presentAllButton = root.querySelector("#ekskulPresentAll");
   const saveAttendanceButton = root.querySelector("#ekskulSaveAttendance");
   const deleteAttendanceButton = root.querySelector("#ekskulDeleteAttendance");
@@ -205,11 +215,11 @@ export function initEkskul(profile) {
   }
 
   function canManage(item) {
-    return isAdmin || item?.coachUid === profile.uid || item?.createdByUid === profile.uid;
+    return canManageAll || item?.coachUid === profile.uid;
   }
 
   function canRecordAttendance(item) {
-    return Boolean(item) && (canManage(item) || String(profile.role || "").toLowerCase().includes("guru") || ["wali kelas", "kepala sekolah"].includes(String(profile.role || "").toLowerCase()));
+    return Boolean(item) && (canManage(item) || (isGuru && substituteMode.checked));
   }
 
   function currentActivity() {
@@ -240,6 +250,10 @@ export function initEkskul(profile) {
     recapSelect.innerHTML = options;
     attendanceSelect.value = active.some((item) => item.id === previousAttendance && canRecordAttendance(item)) ? previousAttendance : "";
     recapSelect.value = sorted.some((item) => item.id === previousRecap) ? previousRecap : "";
+    const previousClass = attendanceClassSelect.value;
+    const classOptions = [...classes].sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
+    attendanceClassSelect.innerHTML = `<option value="">Semua Kelas</option>${classOptions.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}`;
+    attendanceClassSelect.value = classOptions.some((item) => item.id === previousClass) ? previousClass : "";
   }
 
   function renderActivities() {
@@ -388,13 +402,14 @@ export function initEkskul(profile) {
   }
 
   function openDialog(activity = null) {
+    if (activity ? !canManage(activity) : !canManageAll) return;
     editingExtracurricularId = activity?.id || "";
     root.querySelector("#ekskulDialogTitle").textContent = activity ? "Edit Ekskul" : "Tambah Ekskul";
     nameInput.value = activity?.name || "";
     descriptionInput.value = activity?.description || "";
     root.querySelector("#ekskulFormStatus").textContent = "";
-    coachField.hidden = !isAdmin;
-    if (isAdmin) {
+    coachField.hidden = !canManageAll;
+    if (canManageAll) {
       const available = coaches.filter((coach) => coach.uid);
       const currentUid = activity?.coachUid || "";
       const options = available.map((coach) => `<option value="${escapeHtml(coach.uid)}">${escapeHtml(coach.name)}</option>`);
@@ -415,15 +430,16 @@ export function initEkskul(profile) {
     if (!name) return;
     const existing = extracurriculars.find((item) => item.id === editingExtracurricularId);
     if (existing && !canManage(existing)) return;
-    const coachUid = isAdmin ? coachSelect.value : profile.uid;
-    if (isAdmin && !coachUid) {
+    if (existing ? !canManage(existing) : !canManageAll) return;
+    const coachUid = canManageAll ? coachSelect.value : profile.uid;
+    if (canManageAll && !coachUid) {
       const formStatus = root.querySelector("#ekskulFormStatus");
       formStatus.textContent = "Pilih pembina atau guru terlebih dahulu.";
       formStatus.classList.add("is-error");
       coachSelect.focus();
       return;
     }
-    const coachName = isAdmin ? coachNameFor(coachUid, profile.displayName || "Pembina") : profile.displayName || "Pembina";
+    const coachName = canManageAll ? coachNameFor(coachUid, profile.displayName || profile.name || "Pembina") : profile.displayName || profile.name || "Pembina";
     const payload = {
       name,
       description: descriptionInput.value.trim(),
@@ -512,10 +528,9 @@ export function initEkskul(profile) {
 
   function renderAttendance() {
     const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
-    const isSubstitute = Boolean(activity && !isAdmin && activity.coachUid !== profile.uid && activity.createdByUid !== profile.uid);
-    substituteModeWrap.hidden = !isSubstitute;
-    substituteMode.checked = isSubstitute;
-    substituteNote.value = isSubstitute ? String(existingSession?.substituteNote || substituteNote.value || "") : "";
+    const showSubstituteToggle = Boolean(activity && isGuru && !canManage(activity));
+    substituteModeWrap.hidden = !showSubstituteToggle;
+    if (!showSubstituteToggle) substituteMode.checked = false;
     if (!activity) {
       attendanceList.innerHTML = '<p class="master-empty">Pilih ekskul dan tanggal untuk memuat anggota.</p>';
       attendanceInfo.hidden = true;
@@ -524,25 +539,30 @@ export function initEkskul(profile) {
       deleteAttendanceButton.hidden = true;
       return;
     }
-    const members = sortedStudents().filter((student) => activity.memberIds.includes(student.id));
+    const allMembers = sortedStudents().filter((student) => activity.memberIds.includes(student.id));
+    const selectedClassId = attendanceClassSelect.value;
+    const selectedClassName = classes.find((item) => item.id === selectedClassId)?.name || "";
+    const members = allMembers.filter((student) => !selectedClassId || student.classId === selectedClassId || studentClassName(student) === selectedClassName);
+    const canEditSession = canRecordAttendance(activity) && (!existingSession || attendanceEditMode);
     if (!members.length) {
-      attendanceList.innerHTML = '<p class="master-empty">Belum ada anggota pada ekskul ini.</p>';
+      attendanceList.innerHTML = selectedClassId ? '<p class="master-empty">Tidak ada anggota dari kelas ini pada ekskul tersebut.</p>' : '<p class="master-empty">Belum ada anggota pada ekskul ini.</p>';
     } else {
       attendanceList.innerHTML = members.map((student, index) => {
         const code = attendanceRecords.get(student.id) || "";
-        return `<article class="ekskul-attendance-row" data-ekskul-student="${escapeHtml(student.id)}"><span class="ekskul-attendance-number">${index + 1}</span><span class="ekskul-attendance-person"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · Kelas ${escapeHtml(studentClassName(student))}</small></span><span class="ekskul-status-options" role="group" aria-label="Status ${escapeHtml(student.name)}">${STATUS_OPTIONS.map((option) => `<button type="button" class="ekskul-status-button ekskul-status--${option.code.toLowerCase()} ${code === option.code ? "is-selected" : ""}" data-ekskul-status="${option.code}" data-student="${escapeHtml(student.id)}" aria-pressed="${code === option.code}">${option.code}</button>`).join("")}</span></article>`;
+        return `<article class="ekskul-attendance-row" data-ekskul-student="${escapeHtml(student.id)}"><span class="ekskul-attendance-number">${index + 1}</span><span class="ekskul-attendance-person"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · Kelas ${escapeHtml(studentClassName(student))}</small></span><span class="ekskul-status-options" role="group" aria-label="Status ${escapeHtml(student.name)}">${STATUS_OPTIONS.map((option) => `<button type="button" class="ekskul-status-button ekskul-status--${option.code.toLowerCase()} ${code === option.code ? "is-selected" : ""}" data-ekskul-status="${option.code}" data-student="${escapeHtml(student.id)}" aria-pressed="${code === option.code}" ${canEditSession ? "" : "disabled"}>${option.code}</button>`).join("")}</span></article>`;
       }).join("");
     }
-    presentAllButton.disabled = Boolean(existingSession) && !attendanceEditMode;
-    saveAttendanceButton.disabled = members.length === 0;
+    presentAllButton.disabled = !canEditSession || members.length === 0;
+    saveAttendanceButton.disabled = !canRecordAttendance(activity) || members.length === 0;
     saveAttendanceButton.textContent = existingSession && attendanceEditMode ? "Simpan Revisi Absen" : existingSession ? "Revisi Absen" : "Simpan Absen";
     deleteAttendanceButton.hidden = !existingSession || !canManage(activity);
     attendanceInfo.hidden = !existingSession;
     if (existingSession) {
       const by = displaySubmitter(existingSession);
+      const savedAt = sessionDateTimeLabel(existingSession.updatedAt || existingSession.createdAt);
       attendanceInfo.textContent = existingSession.isSubstitute === true
-        ? `Diabsen oleh Pembina Pengganti: ${by} (menggantikan ${coachNameFor(activity.coachUid, activity.coachName)}) • ${dateTimeLabel(existingSession.updatedAt || existingSession.createdAt)}`
-        : `Sudah diabsen oleh: ${by} • ${dateTimeLabel(existingSession.updatedAt || existingSession.createdAt)}`;
+        ? `Diabsen oleh Pembina Pengganti: ${by} (menggantikan ${coachNameFor(activity.coachUid, activity.coachName)}) • ${savedAt}`
+        : `Sudah diabsen oleh: ${by} • ${savedAt}`;
     }
   }
 
@@ -564,7 +584,6 @@ export function initEkskul(profile) {
     attendanceRecords = new Map();
     existingSession = null;
     attendanceEditMode = false;
-    substituteNote.value = "";
     if (!activityId || !date) return renderAttendance();
     try {
       const snapshot = await getDoc(doc(db, "extracurricularAttendance", attendanceId(activityId, date)));
@@ -583,7 +602,10 @@ export function initEkskul(profile) {
     const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
     const date = attendanceDate.value;
     if (!activity || !date || !canRecordAttendance(activity)) return setStatus("Pilih ekskul dan tanggal absensi.", true);
-    const members = sortedStudents().filter((student) => activity.memberIds.includes(student.id));
+    const allMembers = sortedStudents().filter((student) => activity.memberIds.includes(student.id));
+    const selectedClassId = attendanceClassSelect.value;
+    const selectedClassName = classes.find((item) => item.id === selectedClassId)?.name || "";
+    const members = allMembers.filter((student) => !selectedClassId || student.classId === selectedClassId || studentClassName(student) === selectedClassName);
     if (!members.length) return setStatus("Ekskul ini belum memiliki anggota.", true);
     const incomplete = members.find((student) => !attendanceRecords.get(student.id));
     if (incomplete) return setStatus(`Pilih status kehadiran untuk ${incomplete.name}.`, true);
@@ -592,7 +614,7 @@ export function initEkskul(profile) {
     try {
       const id = attendanceId(activity.id, date);
       const isExisting = Boolean(existingSession);
-      const records = Object.fromEntries(members.map((student) => [student.id, attendanceRecords.get(student.id)]));
+      const records = Object.fromEntries([...attendanceRecords].filter(([, code]) => code));
       const payload = {
         extracurricularId: activity.id,
         extracurricularName: activity.name,
@@ -601,8 +623,7 @@ export function initEkskul(profile) {
         notes: "",
         submittedByUid: profile.uid || "",
         submittedByName: profile.displayName || profile.name || coachNameFor(profile.uid, "Penginput"),
-        isSubstitute: Boolean(!isAdmin && activity.coachUid !== profile.uid && activity.createdByUid !== profile.uid),
-        substituteNote: !isAdmin && activity.coachUid !== profile.uid && activity.createdByUid !== profile.uid ? substituteNote.value.trim() : "",
+        isSubstitute: Boolean(isGuru && !canManage(activity) && substituteMode.checked),
         createdAt: existingSession?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -837,6 +858,7 @@ export function initEkskul(profile) {
     if (remove) return removeMember(remove.dataset.ekskulRemoveMember);
     const status = event.target.closest("[data-ekskul-status]");
     if (status) {
+      if (status.disabled) return;
       attendanceRecords.set(status.dataset.student, status.dataset.ekskulStatus);
       attendanceList.querySelectorAll(`[data-student="${CSS.escape(status.dataset.student)}"]`).forEach((button) => {
         const selected = button === status;
@@ -884,14 +906,22 @@ export function initEkskul(profile) {
     attendanceEditMode = false;
     loadAttendanceSession();
   });
+  attendanceClassSelect.addEventListener("change", renderAttendance);
+  substituteMode.addEventListener("change", renderAttendance);
   attendanceDate.addEventListener("change", loadAttendanceSession);
   presentAllButton.addEventListener("click", () => {
     const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
     if (!activity) return;
-    activity.memberIds.forEach((id) => attendanceRecords.set(id, "H"));
+    const selectedClassId = attendanceClassSelect.value;
+    const selectedClassName = classes.find((item) => item.id === selectedClassId)?.name || "";
+    sortedStudents().filter((student) => activity.memberIds.includes(student.id)
+      && (!selectedClassId || student.classId === selectedClassId || studentClassName(student) === selectedClassName))
+      .forEach((student) => attendanceRecords.set(student.id, "H"));
     renderAttendance();
   });
   saveAttendanceButton.addEventListener("click", () => {
+    const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
+    if (!canRecordAttendance(activity)) return;
     if (existingSession && !attendanceEditMode) {
       attendanceEditMode = true;
       presentAllButton.disabled = false;
