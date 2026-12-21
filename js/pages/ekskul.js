@@ -248,19 +248,34 @@ export function initEkskul(profile) {
     const members = sortedStudents().filter((student) => memberIds.has(student.id));
     const classOptions = [...classes].sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
     memberPanel.hidden = false;
-    memberPanel.innerHTML = `<div class="ekskul-member-heading"><div><p class="page-eyebrow">ANGGOTA KEGIATAN</p><h2>${escapeHtml(activity.name)}</h2><p>${escapeHtml(activity.description || "")}</p></div>${managed ? `<button class="master-secondary-button" type="button" data-ekskul-members-toggle>${memberEditOpen ? "Tutup Daftar Siswa" : "+ Tambah Anggota"}</button>` : ""}</div><div class="ekskul-member-list">${members.length ? members.map((student) => `<div class="ekskul-member-row"><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN tidak tersedia")}</small></span><span>${escapeHtml(student.className || "-")}</span>${managed ? `<button type="button" data-ekskul-remove-member="${escapeHtml(student.id)}" aria-label="Hapus ${escapeHtml(student.name)} dari anggota">Keluarkan</button>` : ""}</div>`).join("") : '<p class="master-empty">Belum ada anggota.</p>'}</div>${managed && memberEditOpen ? `<div class="ekskul-member-editor"><div class="ekskul-member-filters"><label class="master-search"><span class="sr-only">Cari nama atau NISN</span><input id="ekskulMemberSearch" type="search" placeholder="Cari nama atau NISN..."></label><label class="master-filter"><span>Kelas</span><select id="ekskulMemberClass"><option value="">Semua Kelas</option>${classOptions.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label></div><div id="ekskulMemberCandidates" class="ekskul-member-candidates"></div><button type="button" class="master-primary-button" data-ekskul-save-members>Simpan Anggota</button></div>` : ""}`;
+    memberPanel.innerHTML = `<div class="ekskul-member-heading"><div><p class="page-eyebrow">ANGGOTA KEGIATAN</p><h2>${escapeHtml(activity.name)}</h2><p>${escapeHtml(activity.description || "")}</p></div>${managed ? `<button class="master-secondary-button" type="button" data-ekskul-members-toggle>${memberEditOpen ? "Tutup Daftar Siswa" : "+ Tambah Anggota"}</button>` : ""}</div><div class="ekskul-member-list">${members.length ? members.map((student) => `<div class="ekskul-member-row"><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN tidak tersedia")}</small></span><span>${escapeHtml(student.className || "-")}</span>${managed ? `<button type="button" data-ekskul-remove-member="${escapeHtml(student.id)}" aria-label="Hapus ${escapeHtml(student.name)} dari anggota">Keluarkan</button>` : ""}</div>`).join("") : '<p class="master-empty">Belum ada anggota.</p>'}</div>${managed && memberEditOpen ? `<div class="ekskul-member-editor"><div class="ekskul-member-filters"><label class="master-search"><span class="sr-only">Cari nama atau NISN</span><input id="ekskulMemberSearch" type="search" placeholder="Cari nama atau NISN..."></label><label class="master-filter"><span>Kelas</span><select id="ekskulMemberClass"><option value="">Semua Kelas</option>${classOptions.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label></div><div class="ekskul-member-filters"><label><input id="ekskulMemberSelectVisible" type="checkbox"> Pilih semua siswa yang tampil</label><span id="ekskulMemberSelectedCount" class="master-count" aria-live="polite">Terpilih: ${memberDraft.size} siswa</span></div><div id="ekskulMemberCandidates" class="ekskul-member-candidates"></div><button type="button" class="master-primary-button" data-ekskul-save-members>Simpan Anggota</button></div>` : ""}`;
     renderMemberCandidates();
   }
 
   function renderMemberCandidates() {
     const candidateList = root.querySelector("#ekskulMemberCandidates");
     if (!candidateList || !memberEditOpen) return;
-    const search = root.querySelector("#ekskulMemberSearch").value.trim().toLocaleLowerCase("id");
-    const classId = root.querySelector("#ekskulMemberClass").value;
-    const activity = currentActivity();
     const selected = memberDraft;
-    const filtered = sortedStudents().filter((student) => (!search || `${student.name} ${student.nisn}`.toLocaleLowerCase("id").includes(search)) && (!classId || student.classId === classId));
+    const filtered = filteredMemberCandidates();
     candidateList.innerHTML = filtered.length ? filtered.map((student) => `<label class="ekskul-candidate"><input type="checkbox" value="${escapeHtml(student.id)}" ${selected.has(student.id) ? "checked" : ""}><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · ${escapeHtml(student.className || "-")}</small></span></label>`).join("") : '<p class="master-empty">Tidak ada siswa yang cocok.</p>';
+    updateMemberSelectionSummary(filtered);
+  }
+
+  function filteredMemberCandidates() {
+    const search = root.querySelector("#ekskulMemberSearch")?.value.trim().toLocaleLowerCase("id") || "";
+    const classId = root.querySelector("#ekskulMemberClass")?.value || "";
+    return sortedStudents().filter((student) => (!search || `${student.name} ${student.nisn}`.toLocaleLowerCase("id").includes(search)) && (!classId || student.classId === classId));
+  }
+
+  function updateMemberSelectionSummary(visible = filteredMemberCandidates()) {
+    const counter = root.querySelector("#ekskulMemberSelectedCount");
+    const selectVisible = root.querySelector("#ekskulMemberSelectVisible");
+    if (counter) counter.textContent = `Terpilih: ${students.filter((student) => memberDraft.has(student.id)).length} siswa`;
+    if (selectVisible) {
+      const visibleSelected = visible.filter((student) => memberDraft.has(student.id)).length;
+      selectVisible.checked = visible.length > 0 && visibleSelected === visible.length;
+      selectVisible.indeterminate = visibleSelected > 0 && visibleSelected < visible.length;
+    }
   }
 
   async function loadBaseData() {
@@ -340,9 +355,12 @@ export function initEkskul(profile) {
       const currentUid = activity?.coachUid || "";
       const options = available.map((coach) => `<option value="${escapeHtml(coach.uid)}">${escapeHtml(coach.name)}</option>`);
       if (currentUid && !available.some((coach) => coach.uid === currentUid)) options.unshift(`<option value="${escapeHtml(currentUid)}">${escapeHtml(activity.coachName || currentUid)}</option>`);
-      if (!options.length) options.push(`<option value="${escapeHtml(profile.uid || "")}">${escapeHtml(profile.displayName || "Pembina")}</option>`);
-      coachSelect.innerHTML = options.join("");
-      coachSelect.value = currentUid || (available.some((coach) => coach.uid === profile.uid) ? profile.uid : available[0]?.uid) || profile.uid || "";
+      coachSelect.innerHTML = `<option value="" ${currentUid ? "" : "selected"}>-- Pilih Pembina / Guru --</option>${options.join("")}`;
+      coachSelect.required = true;
+      coachSelect.value = currentUid;
+    } else {
+      coachSelect.required = false;
+      coachSelect.value = profile.uid || "";
     }
     dialog.showModal();
   }
@@ -354,6 +372,13 @@ export function initEkskul(profile) {
     const existing = extracurriculars.find((item) => item.id === editingExtracurricularId);
     if (existing && !canManage(existing)) return;
     const coachUid = isAdmin ? coachSelect.value : profile.uid;
+    if (isAdmin && !coachUid) {
+      const formStatus = root.querySelector("#ekskulFormStatus");
+      formStatus.textContent = "Pilih pembina atau guru terlebih dahulu.";
+      formStatus.classList.add("is-error");
+      coachSelect.focus();
+      return;
+    }
     const coachName = isAdmin ? coachNameFor(coachUid, profile.displayName || "Pembina") : profile.displayName || "Pembina";
     const payload = {
       name,
@@ -774,13 +799,22 @@ export function initEkskul(profile) {
     if (event.target.matches("#ekskulMemberCandidates input[type=checkbox]")) {
       if (event.target.checked) memberDraft.add(event.target.value);
       else memberDraft.delete(event.target.value);
+      updateMemberSelectionSummary();
     }
   });
   root.addEventListener("change", (event) => {
     if (event.target.id === "ekskulMemberClass") renderMemberCandidates();
+    if (event.target.id === "ekskulMemberSelectVisible") {
+      filteredMemberCandidates().forEach((student) => {
+        if (event.target.checked) memberDraft.add(student.id);
+        else memberDraft.delete(student.id);
+      });
+      renderMemberCandidates();
+    }
     if (event.target.matches("#ekskulMemberCandidates input[type=checkbox]")) {
       if (event.target.checked) memberDraft.add(event.target.value);
       else memberDraft.delete(event.target.value);
+      updateMemberSelectionSummary();
     }
   });
   root.querySelector("#ekskulAddButton").addEventListener("click", () => openDialog());
