@@ -67,7 +67,7 @@ export function renderPengaturan(profile) {
   return `
     <section class="master-page" aria-labelledby="pengaturanTitle">
       <div class="master-page-header">
-        <div><p class="page-eyebrow">PREFERENSI</p><h1 id="pengaturanTitle" class="page-title">Pengaturan</h1><p class="page-description">Kelola akademik, identitas madrasah, sistem, dan pergantian tahun ajaran.</p></div>
+        <div><h1 id="pengaturanTitle" class="page-title">Pengaturan</h1><p class="page-description">Kelola akademik, identitas madrasah, sistem, dan pergantian tahun ajaran.</p></div>
         <span id="pengaturanAccessLabel" class="master-count">${isAdmin ? "Akses Admin" : "Mode Baca"}</span>
       </div>
 
@@ -121,7 +121,7 @@ export function renderPengaturan(profile) {
         </section>
 
         <section class="settings-panel" data-settings-panel="promotion" hidden>
-          ${isAdmin ? '<article class="settings-card settings-promotion-card"><div class="settings-card-header"><span aria-hidden="true">⇧</span><div><h2>Kenaikan &amp; Kelulusan</h2><p>Pergantian tahun ajaran dan arsip data siswa.</p></div></div><p class="settings-promotion-notice">Proses ini mengubah kelas atau status siswa. Periksa pemetaan dan unduh arsip sebelum melanjutkan.</p><div class="settings-promotion-toolbar"><button id="promotionReloadButton" class="master-secondary-button" type="button">Muat Preview</button><span id="promotionYearLabel" class="master-count"></span></div><h3>Pemetaan Kelas</h3><div id="promotionClassMappings" class="settings-promotion-mappings"><p class="settings-empty">Muat preview untuk melihat kelas aktif.</p></div><h3>Penyesuaian Siswa</h3><p class="settings-promotion-help">Tujuan siswa dapat disesuaikan untuk tinggal kelas atau berpindah kelas paralel. Pilihan “Lewati” tidak mengubah data.</p><div id="promotionStudentMappings" class="settings-promotion-students"><p class="settings-empty">Belum ada data preview.</p></div><p id="promotionSummary" class="settings-promotion-summary" aria-live="polite">Naik: 0 · Lulus: 0 · Dilewati: 0</p><p id="promotionStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="promotionExecuteButton" class="master-primary-button" type="button" disabled>Backup &amp; Jalankan Kenaikan</button></article>' : '<article class="settings-card"><p>Menu ini khusus admin.</p></article>'}
+          ${isAdmin ? '<article class="settings-card settings-promotion-card"><div class="settings-card-header"><span aria-hidden="true">⇧</span><div><h2>Kenaikan &amp; Kelulusan</h2><p>Pergantian tahun ajaran dan arsip data siswa.</p></div></div><p class="settings-promotion-notice">Proses ini mengubah kelas atau status siswa. Unduh arsip terlebih dahulu, lalu periksa pemetaan sebelum melanjutkan.</p><div class="settings-promotion-toolbar"><button id="promotionReloadButton" class="master-secondary-button" type="button">Muat Preview</button><span id="promotionYearLabel" class="master-count"></span></div><h3>Pemetaan Kelas</h3><div id="promotionClassMappings" class="settings-promotion-mappings"><p class="settings-empty">Muat preview untuk melihat kelas aktif.</p></div><h3>Penyesuaian Siswa</h3><p class="settings-promotion-help">Tujuan siswa dapat disesuaikan untuk tinggal kelas atau berpindah kelas paralel. Pilihan “Lewati” tidak mengubah data.</p><div class="settings-promotion-filters"><label><span>Cari nama atau NISN</span><input id="promotionStudentSearch" type="search" placeholder="Ketik nama atau NISN"></label><label><span>Kelas asal</span><select id="promotionSourceClassFilter"><option value="">Semua Kelas</option></select></label></div><div id="promotionStudentMappings" class="settings-promotion-students"><p class="settings-empty">Belum ada data preview.</p></div><p id="promotionSummary" class="settings-promotion-summary" aria-live="polite">Naik: 0 · Lulus: 0 · Dilewati: 0</p><div class="settings-backup-actions"><button id="promotionBackupButton" class="master-primary-button" type="button">1. Download Backup Arsip (.json)</button><span id="promotionBackupStatus" class="settings-backup-status" role="status" aria-live="polite">Backup belum diunduh</span><button id="promotionExecuteButton" class="master-primary-button" type="button" disabled>2. Jalankan Kenaikan &amp; Kelulusan</button></div><div class="settings-backup-inspector"><input id="promotionBackupFile" type="file" accept=".json,application/json" hidden><button id="promotionBackupInspectButton" class="master-secondary-button" type="button">Lihat Isi File Backup (.json)</button><section id="promotionBackupSummary" class="settings-backup-summary" aria-live="polite" hidden></section></div><p id="promotionStatus" class="settings-form-status" role="status" aria-live="polite"></p></article>' : '<article class="settings-card"><p>Menu ini khusus admin.</p></article>'}
         </section>
       </div>
       <p id="pengaturanStatus" class="master-status" role="status" aria-live="polite"></p>
@@ -155,6 +155,12 @@ export function initPengaturan(profile) {
   const promotionStudentMappings = document.querySelector("#promotionStudentMappings");
   const promotionSummary = document.querySelector("#promotionSummary");
   const promotionExecuteButton = document.querySelector("#promotionExecuteButton");
+  const promotionBackupButton = document.querySelector("#promotionBackupButton");
+  const promotionBackupStatus = document.querySelector("#promotionBackupStatus");
+  const promotionBackupFile = document.querySelector("#promotionBackupFile");
+  const promotionBackupSummary = document.querySelector("#promotionBackupSummary");
+  const promotionStudentSearch = document.querySelector("#promotionStudentSearch");
+  const promotionSourceClassFilter = document.querySelector("#promotionSourceClassFilter");
   const promotionYearLabel = document.querySelector("#promotionYearLabel");
   let activeClasses = [];
   let promotionStudents = [];
@@ -162,6 +168,10 @@ export function initPengaturan(profile) {
   let currentAcademicYear = "";
   let nextAcademicYear = "";
   let classTargets = new Map();
+  let studentTargets = new Map();
+  let manuallySelectedStudents = new Set();
+  let backupDownloaded = false;
+  let downloadedBackupName = "";
   let academicSettings = {};
   let schoolSettings = {};
   let systemSettings = {};
@@ -262,21 +272,32 @@ export function initPengaturan(profile) {
   }
 
   function renderPromotionStudents() {
+    const query = promotionStudentSearch.value.trim().toLocaleLowerCase("id");
+    const sourceClass = promotionSourceClassFilter.value;
+    const visibleStudents = promotionStudents.filter((student) => {
+      const matchesQuery = !query || `${student.name} ${student.nisn}`.toLocaleLowerCase("id").includes(query);
+      return matchesQuery && (!sourceClass || student.classId === sourceClass);
+    });
     if (!promotionStudents.length) {
       promotionStudentMappings.innerHTML = '<p class="settings-empty">Tidak ada siswa aktif pada tahun ajaran ini.</p>';
       return;
     }
-    promotionStudentMappings.innerHTML = `<div class="settings-promotion-student-header"><span>Siswa</span><span>Kelas asal</span><span>Tujuan</span></div>${promotionStudents.map((student) => {
-      const mapping = classTargets.get(student.classId) || PROMOTION_SKIP;
+    if (!visibleStudents.length) {
+      promotionStudentMappings.innerHTML = '<p class="settings-empty">Tidak ada siswa yang cocok dengan filter.</p>';
+      return;
+    }
+    promotionStudentMappings.innerHTML = `<div class="settings-promotion-student-header"><span>Siswa</span><span>Kelas asal</span><span>Tujuan</span></div>${visibleStudents.map((student) => {
+      if (!studentTargets.has(student.id)) studentTargets.set(student.id, classTargets.get(student.classId) || PROMOTION_SKIP);
       const isCurrentYear = !student.academicYear || !currentAcademicYear || student.academicYear === currentAcademicYear;
       const locked = !isCurrentYear || !classTargets.has(student.classId);
-      const selected = locked ? PROMOTION_SKIP : mapping;
+      const selected = locked ? PROMOTION_SKIP : studentTargets.get(student.id);
       const reason = !isCurrentYear ? `Tahun ajaran ${student.academicYear} berbeda` : !classTargets.has(student.classId) ? "Kelas tidak aktif / tidak ditemukan" : "";
       return `<div class="settings-promotion-student-row"><span><strong>${escapeHtml(student.name || student.id)}</strong><small>${escapeHtml(reason || student.nisn || "")}</small></span><span>${escapeHtml(activeClasses.find((item) => item.id === student.classId)?.name || student.className || student.classId || "-")}</span><select data-promotion-student="${escapeHtml(student.id)}" data-source-class="${escapeHtml(student.classId)}" data-manual="false" ${locked ? "disabled" : ""}>${promotionTargetOptions(selected)}</select></div>`;
     }).join("")}`;
     promotionStudentMappings.querySelectorAll("select[data-promotion-student]").forEach((select) => {
       select.addEventListener("change", () => {
-        select.dataset.manual = "true";
+        studentTargets.set(select.dataset.promotionStudent, select.value);
+        manuallySelectedStudents.add(select.dataset.promotionStudent);
         updatePromotionSummary();
       });
     });
@@ -286,7 +307,13 @@ export function initPengaturan(profile) {
     let promoted = 0;
     let graduated = 0;
     let skipped = 0;
-    const choices = new Map([...promotionStudentMappings.querySelectorAll("select[data-promotion-student]")].map((select) => [select.dataset.promotionStudent, select.value]));
+    const choices = new Map(promotionStudents.map((student) => {
+      const isCurrentYear = !student.academicYear || !currentAcademicYear || student.academicYear === currentAcademicYear;
+      const target = isCurrentYear && classTargets.has(student.classId)
+        ? studentTargets.get(student.id) || classTargets.get(student.classId) || PROMOTION_SKIP
+        : PROMOTION_SKIP;
+      return [student.id, target];
+    }));
     promotionStudents.forEach((student) => {
       const target = choices.get(student.id) || PROMOTION_SKIP;
       if (target === PROMOTION_SKIP || !activeClasses.some((item) => item.id === target) && target !== PROMOTION_GRADUATE) skipped += 1;
@@ -299,17 +326,24 @@ export function initPengaturan(profile) {
   function updatePromotionSummary() {
     const counts = promotionCounts();
     promotionSummary.textContent = `Naik: ${counts.promoted} · Lulus: ${counts.graduated} · Dilewati: ${counts.skipped}`;
-    promotionExecuteButton.disabled = !promotionLoaded || counts.promoted + counts.graduated === 0;
+    promotionExecuteButton.disabled = !backupDownloaded || !promotionLoaded || !nextAcademicYear || counts.promoted + counts.graduated === 0;
   }
 
   function renderPromotionPreview() {
     classTargets = new Map(activeClasses.map((item) => [item.id, automaticTarget(item)]));
+    const previousClassFilter = promotionSourceClassFilter.value;
+    promotionSourceClassFilter.innerHTML = `<option value="">Semua Kelas</option>${activeClasses.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}`;
+    if (activeClasses.some((item) => item.id === previousClassFilter)) promotionSourceClassFilter.value = previousClassFilter;
+    promotionStudents.forEach((student) => {
+      if (!studentTargets.has(student.id) || !manuallySelectedStudents.has(student.id)) studentTargets.set(student.id, classTargets.get(student.classId) || PROMOTION_SKIP);
+    });
     promotionClassMappings.innerHTML = activeClasses.length
       ? activeClasses.map((item) => `<label class="settings-promotion-class-row"><strong>${escapeHtml(item.name)}</strong><span aria-hidden="true">→</span><select data-promotion-class="${escapeHtml(item.id)}">${promotionTargetOptions(classTargets.get(item.id))}</select></label>`).join("")
       : '<p class="settings-empty">Belum ada kelas aktif.</p>';
     renderPromotionStudents();
     promotionLoaded = true;
     updatePromotionSummary();
+    updatePromotionBackupState(false);
   }
 
   async function loadPromotionPreview() {
@@ -317,6 +351,7 @@ export function initPengaturan(profile) {
     const reloadButton = document.querySelector("#promotionReloadButton");
     reloadButton.disabled = true;
     reloadButton.textContent = "Memuat...";
+    updatePromotionBackupState(false);
     setFormStatus(promotionStatus, "Memuat kelas dan siswa aktif...");
     try {
       const [classSnapshot, studentSnapshot, academicSnapshot] = await Promise.all([
@@ -337,6 +372,8 @@ export function initPengaturan(profile) {
         academicYear: snapshot.data().academicYear || "",
         status: snapshot.data().status || "Aktif"
       })).filter((item) => item.status === "Aktif").sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+      studentTargets = new Map();
+      manuallySelectedStudents = new Set();
       promotionYearLabel.textContent = currentAcademicYear ? `${currentAcademicYear} → ${nextAcademicYear || "Tahun ajaran berikutnya"}` : "Tahun ajaran belum diatur";
       renderPromotionPreview();
       setFormStatus(promotionStatus, nextAcademicYear ? "Preview siap. Periksa pemetaan kelas dan siswa." : "Format Tahun Ajaran harus seperti 2026/2027 sebelum proses dapat dijalankan.", !nextAcademicYear);
@@ -371,6 +408,65 @@ export function initPengaturan(profile) {
       }
     }
     return backup;
+  }
+
+  function updatePromotionBackupState(isReady, filename = "") {
+    backupDownloaded = isReady;
+    downloadedBackupName = isReady ? filename : "";
+    promotionBackupStatus.textContent = isReady ? `✓ Backup sudah diunduh: ${filename}` : "Backup belum diunduh";
+    promotionBackupStatus.classList.toggle("is-ready", isReady);
+    const counts = promotionCounts();
+    promotionExecuteButton.disabled = !backupDownloaded || !promotionLoaded || !nextAcademicYear || counts.promoted + counts.graduated === 0;
+  }
+
+  async function downloadPromotionBackup() {
+    if (!isAdmin) return;
+    promotionBackupButton.disabled = true;
+    promotionBackupButton.textContent = "Menyiapkan arsip...";
+    setFormStatus(promotionStatus, "Membuat snapshot lengkap database...");
+    try {
+      const backup = await createBackupData();
+      const filename = `WONGMIT_ARSIP_SEBELUM_KENAIKAN_${localDateString()}_${Date.now()}.json`;
+      downloadJson(backup, filename);
+      updatePromotionBackupState(true, filename);
+      setFormStatus(promotionStatus, "Backup arsip berhasil dibuat dan unduhan telah dimulai.");
+    } catch (error) {
+      updatePromotionBackupState(false);
+      setFormStatus(promotionStatus, firestoreErrorMessage(error, "Backup arsip gagal dibuat."), true);
+      console.error(error);
+    } finally {
+      promotionBackupButton.disabled = false;
+      promotionBackupButton.textContent = "1. Download Backup Arsip (.json)";
+    }
+  }
+
+  function inspectBackupFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const backup = JSON.parse(String(reader.result || ""));
+        const collections = backup.collections && typeof backup.collections === "object" ? backup.collections : {};
+        const settingsDocs = collections.settings && typeof collections.settings === "object" ? collections.settings : {};
+        const academicYear = settingsDocs.academic?.academicYear || backup.academicYear || "Tidak tercantum";
+        const exportedAt = backup.exportedAt
+          ? new Date(backup.exportedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })
+          : "Tidak tercantum";
+        const counts = Object.entries(collections).map(([name, documents]) => {
+          const count = documents && typeof documents === "object" ? Object.keys(documents).length : 0;
+          return `<li><span>${escapeHtml(name)}</span><strong>${count}</strong></li>`;
+        });
+        promotionBackupSummary.innerHTML = `<h4>Ringkasan Backup</h4><p><strong>Tanggal backup:</strong> ${escapeHtml(exportedAt)}</p><p><strong>Tahun ajaran:</strong> ${escapeHtml(academicYear)}</p><ul>${counts.length ? counts.join("") : "<li>Data koleksi tidak ditemukan</li>"}</ul>`;
+        promotionBackupSummary.hidden = false;
+      } catch {
+        promotionBackupSummary.textContent = "File tidak valid atau format JSON tidak dikenali.";
+        promotionBackupSummary.hidden = false;
+      }
+    };
+    reader.onerror = () => {
+      promotionBackupSummary.textContent = "File backup tidak dapat dibaca.";
+      promotionBackupSummary.hidden = false;
+    };
+    reader.readAsText(file);
   }
 
   async function exportBackup() {
@@ -425,13 +521,17 @@ export function initPengaturan(profile) {
   async function saveSchool(event) {
     event.preventDefault();
     if (!isAdmin) return;
-    const name = schoolNameInput.value.trim();
+    const name = document.querySelector("#schoolSettingsForm #schoolName")?.value.trim() || "";
     if (!name) return setFormStatus(schoolFormStatus, "Nama madrasah wajib diisi.", true);
     const button = document.querySelector("#schoolSaveButton");
     button.disabled = true;
     button.textContent = "Menyimpan...";
     setFormStatus(schoolFormStatus, "Menyimpan identitas madrasah...");
-    const school = { name, principalName: principalNameInput.value.trim(), principalNip: principalNipInput.value.trim() };
+    const school = {
+      name,
+      principalName: document.querySelector("#schoolSettingsForm #principalName")?.value.trim() || "",
+      principalNip: document.querySelector("#schoolSettingsForm #principalNip")?.value.trim() || ""
+    };
     try {
       await setDoc(doc(db, "settings", "school"), { ...school, updatedAt: serverTimestamp() }, { merge: true });
       schoolSettings = { ...schoolSettings, ...school };
@@ -478,6 +578,7 @@ export function initPengaturan(profile) {
 
   async function executePromotion() {
     if (!isAdmin || !promotionLoaded) return;
+    if (!backupDownloaded) return setFormStatus(promotionStatus, "Unduh backup arsip terlebih dahulu sebelum menjalankan proses.", true);
     if (!nextAcademicYear) return setFormStatus(promotionStatus, "Perbaiki Tahun Ajaran ke format YYYY/YYYY terlebih dahulu.", true);
     const preview = promotionCounts();
     if (!preview.promoted && !preview.graduated) return setFormStatus(promotionStatus, "Tidak ada siswa yang dipilih untuk diproses.", true);
@@ -489,7 +590,7 @@ export function initPengaturan(profile) {
     let promoted = 0;
     let graduated = 0;
     let skipped = 0;
-    let backupName = "";
+    let backupName = downloadedBackupName;
     try {
       const latestSnapshot = await getDocs(collection(db, "students"));
       const latestStudents = new Map(latestSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data()]));
@@ -517,18 +618,13 @@ export function initPengaturan(profile) {
         return;
       }
       const executionSummary = `Akan naik kelas: ${promoted} siswa. Akan lulus: ${graduated} siswa. Dilewati: ${skipped} siswa. Tahun ajaran berikutnya: ${nextAcademicYear}.`;
-      if (!window.confirm(`${executionSummary}\n\nKonfirmasi 2 dari 2: setuju menjalankan proses? Backup JSON akan dibuat dan diunduh tepat sebelum perubahan.`)) {
+      if (!window.confirm(`${executionSummary}\n\nKonfirmasi 2 dari 2: setuju menjalankan proses menggunakan backup ${backupName}?`)) {
         setFormStatus(promotionStatus, "Dibatalkan. Tidak ada data siswa yang diubah.");
         return;
       }
 
-      promotionExecuteButton.textContent = "Membuat arsip...";
-      setFormStatus(promotionStatus, "Membuat backup JSON lengkap sebelum perubahan...");
-      const backup = await createBackupData();
-      backupName = `WONGMIT_ARSIP_SEBELUM_KENAIKAN_${localDateString()}_${Date.now()}.json`;
-      downloadJson(backup, backupName);
       promotionExecuteButton.textContent = "Memproses siswa...";
-      setFormStatus(promotionStatus, "Backup diunduh. Menerapkan perubahan secara bertahap...");
+      setFormStatus(promotionStatus, `Backup ${backupName} siap. Menerapkan perubahan secara bertahap...`);
       promoted = 0;
       graduated = 0;
       for (let offset = 0; offset < operations.length; offset += PROMOTION_BATCH_SIZE) {
@@ -550,8 +646,7 @@ export function initPengaturan(profile) {
       setFormStatus(promotionStatus, `${partialResult}${firestoreErrorMessage(error, "Proses kenaikan/kelulusan gagal. Batch yang sudah commit tidak dibatalkan.")}`, true);
       console.error(error);
     } finally {
-      promotionExecuteButton.disabled = false;
-      promotionExecuteButton.textContent = "Backup & Jalankan Kenaikan";
+      promotionExecuteButton.textContent = "2. Jalankan Kenaikan & Kelulusan";
       updatePromotionSummary();
     }
   }
@@ -565,10 +660,19 @@ export function initPengaturan(profile) {
     const select = event.target.closest("select[data-promotion-class]");
     if (!select) return;
     classTargets.set(select.dataset.promotionClass, select.value);
-    promotionStudentMappings.querySelectorAll("select[data-promotion-student]").forEach((studentSelect) => {
-      if (studentSelect.dataset.sourceClass === select.dataset.promotionClass && studentSelect.dataset.manual !== "true") studentSelect.value = select.value;
+    promotionStudents.forEach((student) => {
+      if (student.classId === select.dataset.promotionClass && !manuallySelectedStudents.has(student.id)) studentTargets.set(student.id, select.value);
     });
+    renderPromotionStudents();
     updatePromotionSummary();
+  });
+  promotionStudentSearch.addEventListener("input", renderPromotionStudents);
+  promotionSourceClassFilter.addEventListener("change", renderPromotionStudents);
+  promotionBackupButton?.addEventListener("click", downloadPromotionBackup);
+  document.querySelector("#promotionBackupInspectButton")?.addEventListener("click", () => promotionBackupFile.click());
+  promotionBackupFile?.addEventListener("change", () => {
+    const file = promotionBackupFile.files?.[0];
+    if (file) inspectBackupFile(file);
   });
   promotionExecuteButton?.addEventListener("click", executePromotion);
   academicForm?.addEventListener("submit", saveAcademic);
