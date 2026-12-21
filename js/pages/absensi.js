@@ -113,12 +113,48 @@ export function initAbsensi(profile) {
   let allActiveClasses = [];
   let assignments = [];
   let subjects = [];
+  let teachers = [];
+  let currentUserName = profile.displayName || "";
   let students = [];
   let records = new Map();
   let existingSession = null;
   let academicYear = "";
   let currentSubjectId = "";
   let editMode = false;
+
+  function isIdentifier(value, session = null) {
+    const normalized = String(value ?? "").trim();
+    if (!normalized) return false;
+    const knownIds = [
+      profile.uid,
+      profile.teacherId,
+      session?.submittedByUid,
+      session?.teacherId,
+      ...teachers.flatMap((teacher) => [teacher.id, teacher.uid])
+    ].filter(Boolean).map(String);
+    return knownIds.includes(normalized) || /^[A-Za-z0-9_-]{18,}$/.test(normalized);
+  }
+
+  function currentSubmitterName() {
+    const profileName = String(currentUserName || profile.displayName || "").trim();
+    if (profileName && !isIdentifier(profileName)) return profileName;
+    const teacher = teachers.find((item) => item.id === profile.teacherId || item.uid === profile.uid);
+    return teacher?.name || "Guru";
+  }
+
+  function sessionSubmitterName(session) {
+    const savedName = String(session.submittedByName || "").trim();
+    if (savedName && !isIdentifier(savedName, session)) return savedName;
+    const submittedByUid = session.submittedByUid || (isIdentifier(savedName, session) ? savedName : "");
+    const teacher = teachers.find((item) =>
+      (submittedByUid && (item.uid === submittedByUid || item.id === submittedByUid))
+      || (session.teacherId && (item.id === session.teacherId || item.uid === session.teacherId))
+    );
+    if (teacher?.name) return teacher.name;
+    if ((session.submittedByUid && session.submittedByUid === profile.uid)
+      || (session.teacherId && session.teacherId === profile.teacherId)) return currentSubmitterName();
+    return "Nama guru tidak tersedia";
+  }
 
   function isSubstituteMode() {
     return Boolean(substituteModeInput?.checked);
@@ -209,11 +245,13 @@ export function initAbsensi(profile) {
   async function loadMasterData() {
     setStatus("Memuat data absensi...");
     try {
-      const [classSnapshot, assignmentSnapshot, subjectSnapshot, academicSnapshot] = await Promise.all([
+      const [classSnapshot, assignmentSnapshot, subjectSnapshot, academicSnapshot, teacherSnapshot, userSnapshot] = await Promise.all([
         getDocs(collection(db, "classes")),
         getDocs(collection(db, "teachingAssignments")),
         getDocs(collection(db, "subjects")),
-        getDoc(doc(db, "settings", "academic"))
+        getDoc(doc(db, "settings", "academic")),
+        getDocs(collection(db, "teachers")),
+        profile.uid ? getDoc(doc(db, "users", profile.uid)) : Promise.resolve(null)
       ]);
       allActiveClasses = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif", homeroomTeacherId: snapshot.data().homeroomTeacherId || "" })).filter((item) => item.status === "Aktif");
       assignments = assignmentSnapshot.docs.map((snapshot) => {
@@ -227,6 +265,14 @@ export function initAbsensi(profile) {
         };
       }).filter((item) => item.status === "Aktif");
       subjects = subjectSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
+      teachers = teacherSnapshot.docs.map((snapshot) => ({
+        id: snapshot.id,
+        uid: snapshot.data().uid || "",
+        name: typeof snapshot.data().name === "string" ? snapshot.data().name.trim() : "",
+        status: snapshot.data().status || "Aktif"
+      })).filter((item) => item.name);
+      const savedProfileName = userSnapshot?.exists() ? userSnapshot.data().displayName : "";
+      if (typeof savedProfileName === "string" && savedProfileName.trim()) currentUserName = savedProfileName.trim();
       academicYear = academicSnapshot.exists() && typeof academicSnapshot.data().academicYear === "string"
         ? academicSnapshot.data().academicYear
         : "";
@@ -292,7 +338,7 @@ export function initAbsensi(profile) {
         revisionButton.hidden = false;
         if (deleteButton) deleteButton.hidden = false;
         saveButton.textContent = "Revisi Absensi";
-        const submittedBy = existingSession.submittedByName || existingSession.teacherId || "Guru";
+        const submittedBy = sessionSubmitterName(existingSession);
         const substituteLabel = existingSession.isSubstitute ? " (Guru Pengganti)" : "";
         const savedAt = existingSession.updatedAt?.toDate?.().toLocaleString("id-ID") || "waktu tidak tersedia";
         metaText.textContent = `Sudah diabsen oleh: ${submittedBy}${substituteLabel} • ${savedAt}`;
@@ -373,6 +419,7 @@ export function initAbsensi(profile) {
     try {
       const id = attendanceId(date, classId, subjectId);
       const wasExisting = Boolean(existingSession);
+      const submittedByName = currentSubmitterName();
       const selectedAssignment = assignments.find((item) => item.classId === classId && item.days.includes(dayForDate(date)) && item.subjectId === subjectId && (isAdmin || isSubstituteMode() || item.teacherId === profile.teacherId));
       const sessionRef = doc(db, "attendance", id);
       const sessionPayload = {
@@ -384,7 +431,7 @@ export function initAbsensi(profile) {
         createdBy: existingSession?.createdBy || profile.uid || "",
         updatedBy: profile.uid || "",
         submittedByUid: profile.uid || "",
-        submittedByName: profile.displayName || "Guru",
+        submittedByName,
         isSubstitute: isSubstituteMode(),
         createdAt: existingSession?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp()
