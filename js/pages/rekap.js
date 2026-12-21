@@ -195,7 +195,6 @@ async function createProfessionalWorkbook({
 }
 
 export function renderRekap(profile) {
-  const isAdmin = profile.role === "admin";
   return `
     <section class="rekap-page" aria-labelledby="rekapTitle">
       <div class="rekap-header-row">
@@ -209,7 +208,7 @@ export function renderRekap(profile) {
         <label id="rekapStartField" class="master-field" hidden><span>Tanggal Mulai</span><input id="rekapStart" type="date"></label>
         <label id="rekapEndField" class="master-field" hidden><span>Tanggal Akhir</span><input id="rekapEnd" type="date"></label>
         <label class="master-field"><span>Kelas</span><select id="rekapClass"><option value="">Semua Kelas</option></select></label>
-        ${isAdmin ? '<label class="master-field"><span>Guru</span><select id="rekapTeacher"><option value="">Semua Guru</option></select></label>' : ""}
+        <label class="master-field"><span>Guru</span><select id="rekapTeacher"><option value="">Semua Guru</option></select></label>
         <label class="master-field"><span>Mata Pelajaran</span><select id="rekapSubject"><option value="">Semua Mapel</option></select></label>
         <label class="master-field"><span>Siswa</span><input id="rekapStudentSearch" list="rekapStudentOptions" placeholder="Ketik nama siswa..."><datalist id="rekapStudentOptions"></datalist></label>
       </div>
@@ -233,7 +232,6 @@ export function renderRekap(profile) {
 }
 
 export function initRekap(profile) {
-  const isAdmin = profile.role === "admin";
   const periodMode = document.querySelector("#rekapPeriodMode");
   const monthField = document.querySelector("#rekapMonthField");
   const monthInput = document.querySelector("#rekapMonth");
@@ -243,7 +241,7 @@ export function initRekap(profile) {
   const endInput = document.querySelector("#rekapEnd");
   const classInput = document.querySelector("#rekapClass");
   const subjectInput = document.querySelector("#rekapSubject");
-  const teacherInput = isAdmin ? document.querySelector("#rekapTeacher") : null;
+  const teacherInput = document.querySelector("#rekapTeacher");
   const studentInput = document.querySelector("#rekapStudentSearch");
   const studentDatalist = document.querySelector("#rekapStudentOptions");
   const loadButton = document.querySelector("#rekapLoadButton");
@@ -268,12 +266,6 @@ export function initRekap(profile) {
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
     statusLabel.classList.toggle("is-error", isError);
-  }
-
-  function allowedClasses() {
-    if (isAdmin) return classes;
-    const assignedIds = new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
-    return classes.filter((item) => assignedIds.has(item.id) || item.homeroomTeacherId === profile.teacherId);
   }
 
   function className(classId) {
@@ -303,13 +295,13 @@ export function initRekap(profile) {
   }
 
   function renderClassOptions() {
-    const options = allowedClasses();
+    const options = classes;
     classInput.innerHTML = '<option value="">Semua Kelas</option>' + options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
   }
 
   function updateTeacherOptions() {
-    if (!isAdmin) return;
     const selectedClass = classInput.value;
+    const previousTeacher = teacherInput.value;
     const teacherIds = new Set(assignments
       .filter((item) => !selectedClass || item.classId === selectedClass)
       .map((item) => item.teacherId));
@@ -319,23 +311,18 @@ export function initRekap(profile) {
     teacherInput.innerHTML = '<option value="">Semua Guru</option>' + options
       .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
       .join("");
+    teacherInput.value = options.some((item) => item.id === previousTeacher) ? previousTeacher : "";
   }
 
   function updateSubjectOptions() {
     const selectedClass = classInput.value;
-    const selectedTeacher = isAdmin ? teacherInput.value : profile.teacherId;
+    const selectedTeacher = teacherInput.value;
     let filteredAssignments = assignments.filter((item) => !selectedClass || item.classId === selectedClass);
     if (selectedTeacher) filteredAssignments = filteredAssignments.filter((item) => item.teacherId === selectedTeacher);
     const subjectIds = new Set(filteredAssignments.map((item) => item.subjectId));
-    let options = selectedClass || selectedTeacher
+    const options = selectedClass || selectedTeacher
       ? subjects.filter((item) => subjectIds.has(item.id))
       : subjects;
-
-    if (!isAdmin) {
-      const classData = classes.find((item) => item.id === selectedClass);
-      const isHomeroom = classData?.homeroomTeacherId === profile.teacherId;
-      if (isHomeroom) options = subjects;
-    }
     subjectInput.innerHTML = '<option value="">Semua Mapel</option>' + options
       .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
       .join("");
@@ -356,7 +343,7 @@ export function initRekap(profile) {
         : await getDocs(collection(db, "students"));
       students = snapshot.docs.map(normalizeStudent)
         .filter((item) => item.status === "Aktif" && (!academicYear || !item.academicYear || item.academicYear === academicYear))
-        .filter((item) => isAdmin || allowedClasses().some((itemClass) => itemClass.id === item.classId));
+        .filter((item) => classes.some((itemClass) => itemClass.id === item.classId));
       studentOptions = students
         .sort((a, b) => a.name.localeCompare(b.name, "id"))
         .map((item) => ({ id: item.id, label: `${item.name} · ${className(item.classId)}` }));
@@ -398,7 +385,7 @@ export function initRekap(profile) {
       updateTeacherOptions();
       updateSubjectOptions();
       await loadStudentOptions();
-      accessLabel.textContent = isAdmin ? "Akses: semua kelas" : "Akses: kelas penugasan/wali kelas";
+      accessLabel.textContent = "Akses: semua kelas aktif";
       setStatus("");
     } catch (error) {
       setStatus("Filter rekap gagal dimuat. Periksa koneksi dan akses Firestore.", true);
@@ -410,11 +397,8 @@ export function initRekap(profile) {
     let snapshots;
     if (selectedClass) {
       snapshots = [await getDocs(query(collection(db, "attendance"), where("classId", "==", selectedClass)))];
-    } else if (isAdmin) {
-      snapshots = [await getDocs(query(collection(db, "attendance"), where("date", ">=", start), where("date", "<=", end)))];
     } else {
-      const ids = allowedClasses().map((item) => item.id);
-      snapshots = await Promise.all(ids.map((classId) => getDocs(query(collection(db, "attendance"), where("classId", "==", classId)))));
+      snapshots = [await getDocs(query(collection(db, "attendance"), where("date", ">=", start), where("date", "<=", end)))];
     }
 
     const sessions = [];
@@ -425,12 +409,7 @@ export function initRekap(profile) {
       const data = sessionDoc.data();
       if (data.date < start || data.date > end) return;
       if (selectedSubject && data.subjectId !== selectedSubject) return;
-      if (isAdmin && selectedTeacher && data.teacherId !== selectedTeacher) return;
-      if (!isAdmin) {
-        const classData = classes.find((item) => item.id === data.classId);
-        const isHomeroom = classData?.homeroomTeacherId === profile.teacherId;
-        if (!isHomeroom && data.teacherId !== profile.teacherId) return;
-      }
+      if (selectedTeacher && data.teacherId !== selectedTeacher) return;
       sessions.push({ id: sessionDoc.id, ...data });
     }));
     return sessions;
@@ -443,10 +422,10 @@ export function initRekap(profile) {
     } else {
       snapshot = await getDocs(collection(db, "students"));
     }
-    const allowedIds = new Set(allowedClasses().map((item) => item.id));
+    const activeClassIds = new Set(classes.map((item) => item.id));
     return snapshot.docs.map(normalizeStudent)
       .filter((item) => item.status === "Aktif" && (!academicYear || !item.academicYear || item.academicYear === academicYear))
-      .filter((item) => isAdmin || allowedIds.has(item.classId))
+      .filter((item) => activeClassIds.has(item.classId))
       .filter((item) => !selectedStudent || item.id === selectedStudent);
   }
 
@@ -495,7 +474,7 @@ export function initRekap(profile) {
       const range = getDateRange();
       const selectedClass = classInput.value;
       const selectedSubject = subjectInput.value;
-      const selectedTeacher = isAdmin ? teacherInput.value : profile.teacherId;
+      const selectedTeacher = teacherInput.value;
       const selectedStudent = selectedStudentId();
       setStatus("Menghitung rekap absensi...");
       loadButton.disabled = true;
@@ -553,7 +532,7 @@ export function initRekap(profile) {
   function getFilterLabels() {
     return {
       classLabel: classInput.options[classInput.selectedIndex]?.text || "Semua Kelas",
-      teacherLabel: isAdmin ? teacherInput.options[teacherInput.selectedIndex]?.text || "Semua Guru" : profile.displayName || "Guru",
+      teacherLabel: teacherInput.options[teacherInput.selectedIndex]?.text || "Semua Guru",
       subjectLabel: subjectInput.options[subjectInput.selectedIndex]?.text || "Semua Mapel",
       studentLabel: studentInput.value.trim() || "Semua Siswa"
     };
@@ -627,7 +606,7 @@ export function initRekap(profile) {
     updateSubjectOptions();
     loadStudentOptions();
   });
-  teacherInput?.addEventListener("change", updateSubjectOptions);
+  teacherInput.addEventListener("change", updateSubjectOptions);
   loadButton.addEventListener("click", loadReport);
   excelButton.addEventListener("click", exportRows);
   pdfButton.addEventListener("click", exportPdf);

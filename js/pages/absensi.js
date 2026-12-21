@@ -60,6 +60,7 @@ function normalizeStudent(docSnapshot) {
 
 export function renderAbsensi(profile) {
   const isAdmin = profile.role === "admin";
+  const canUseSubstituteMode = ["guru", "guru mapel", "wali kelas", "kepala sekolah", "guru ekskul", "guruekskul"].includes(profile.role?.toLowerCase());
   return `
     <section class="attendance-page" aria-labelledby="absensiTitle">
       <div class="attendance-header">
@@ -69,6 +70,7 @@ export function renderAbsensi(profile) {
 
       <div class="attendance-controls">
         <label class="master-field"><span>Kelas</span><select id="attendanceClass"><option value="">Pilih Kelas</option></select></label>
+        ${canUseSubstituteMode ? '<label class="attendance-substitute-toggle"><input id="attendanceSubstituteMode" type="checkbox"><span>Mode Guru Pengganti</span></label>' : ""}
         <label class="master-field"><span>Tanggal</span><input id="attendanceDate" type="date"></label>
         <label class="master-field"><span>Hari</span><input id="attendanceDay" type="text" readonly></label>
         <div class="master-field"><span>Mapel Otomatis</span><strong id="attendanceSubjectLabel" class="attendance-subject-label">Ditentukan dari jadwal</strong></div>
@@ -77,7 +79,7 @@ export function renderAbsensi(profile) {
 
       <div class="attendance-meta">
         <span id="attendanceMetaText">Pilih kelas dan tanggal.</span>
-        <div class="master-action-group"><button id="attendanceRevisionButton" class="master-secondary-button" type="button" hidden>Revisi Absensi</button>${isAdmin ? '<button id="attendanceDeleteButton" class="master-secondary-button attendance-delete-button" type="button" hidden>Hapus Absensi</button>' : ""}</div>
+        <button id="attendanceRevisionButton" class="master-secondary-button" type="button" hidden>Revisi Absensi</button>
       </div>
 
       <div id="attendanceList" class="attendance-list"><div class="attendance-empty">Pilih kelas dan tanggal untuk memuat siswa.</div></div>
@@ -86,6 +88,7 @@ export function renderAbsensi(profile) {
       <div class="attendance-actions">
         <button id="attendancePresentAllButton" class="master-secondary-button" type="button" disabled>Hadir Semua</button>
         <button id="attendanceSaveButton" class="master-primary-button" type="button" disabled>Simpan Absensi</button>
+        ${isAdmin ? '<button id="attendanceDeleteButton" class="master-secondary-button attendance-delete-button" type="button" hidden>Hapus Absensi</button>' : ""}
       </div>
     </section>`;
 }
@@ -93,6 +96,7 @@ export function renderAbsensi(profile) {
 export function initAbsensi(profile) {
   const isAdmin = profile.role === "admin";
   const classInput = document.querySelector("#attendanceClass");
+  const substituteModeInput = document.querySelector("#attendanceSubstituteMode");
   const dateInput = document.querySelector("#attendanceDate");
   const dayInput = document.querySelector("#attendanceDay");
   const subjectLabelElement = document.querySelector("#attendanceSubjectLabel");
@@ -106,6 +110,7 @@ export function initAbsensi(profile) {
   const saveButton = document.querySelector("#attendanceSaveButton");
   const accessLabel = document.querySelector("#attendanceAccessLabel");
   let classes = [];
+  let allActiveClasses = [];
   let assignments = [];
   let subjects = [];
   let students = [];
@@ -114,6 +119,19 @@ export function initAbsensi(profile) {
   let academicYear = "";
   let currentSubjectId = "";
   let editMode = false;
+
+  function isSubstituteMode() {
+    return Boolean(substituteModeInput?.checked);
+  }
+
+  function renderClassOptions(selectedId = classInput.value) {
+    classes = isAdmin || isSubstituteMode()
+      ? allActiveClasses
+      : allActiveClasses.filter((item) => item.assignedToCurrentTeacher || item.homeroomTeacherId === profile.teacherId);
+    classInput.innerHTML = '<option value="">Pilih Kelas</option>' + classes.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+    classInput.value = classes.some((item) => item.id === selectedId) ? selectedId : "";
+    accessLabel.textContent = isAdmin || isSubstituteMode() ? "Akses: semua kelas aktif" : "Akses: kelas penugasan/wali kelas";
+  }
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
@@ -169,7 +187,7 @@ export function initAbsensi(profile) {
     const matching = assignments.filter((item) =>
       item.classId === classId
       && item.days.includes(day)
-      && (isAdmin || item.teacherId === profile.teacherId)
+      && (isAdmin || isSubstituteMode() || item.teacherId === profile.teacherId)
     );
     const subjectIds = [...new Set(matching.map((item) => item.subjectId))].sort();
     if (!subjectIds.length) {
@@ -197,7 +215,7 @@ export function initAbsensi(profile) {
         getDocs(collection(db, "subjects")),
         getDoc(doc(db, "settings", "academic"))
       ]);
-      const allClasses = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif", homeroomTeacherId: snapshot.data().homeroomTeacherId || "" })).filter((item) => item.status === "Aktif");
+      allActiveClasses = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif", homeroomTeacherId: snapshot.data().homeroomTeacherId || "" })).filter((item) => item.status === "Aktif");
       assignments = assignmentSnapshot.docs.map((snapshot) => {
         const data = snapshot.data();
         return {
@@ -213,11 +231,8 @@ export function initAbsensi(profile) {
         ? academicSnapshot.data().academicYear
         : "";
       const assignedClassIds = new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
-      classes = isAdmin
-        ? allClasses
-        : allClasses.filter((item) => assignedClassIds.has(item.id) || item.homeroomTeacherId === profile.teacherId);
-      classInput.innerHTML = '<option value="">Pilih Kelas</option>' + classes.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("");
-      accessLabel.textContent = isAdmin ? "Akses: semua kelas" : "Akses: kelas penugasan/wali kelas";
+      allActiveClasses = allActiveClasses.map((item) => ({ ...item, assignedToCurrentTeacher: assignedClassIds.has(item.id) }));
+      renderClassOptions("");
       setStatus("");
     } catch (error) {
       setStatus("Data absensi gagal dimuat. Periksa koneksi dan akses Firestore.", true);
@@ -277,7 +292,10 @@ export function initAbsensi(profile) {
         revisionButton.hidden = false;
         if (deleteButton) deleteButton.hidden = false;
         saveButton.textContent = "Revisi Absensi";
-        metaText.textContent = `Absensi tersimpan · ${existingSession.updatedAt?.toDate?.().toLocaleString("id-ID") || ""}`;
+        const submittedBy = existingSession.submittedByName || existingSession.teacherId || "Guru";
+        const substituteLabel = existingSession.isSubstitute ? " (Guru Pengganti)" : "";
+        const savedAt = existingSession.updatedAt?.toDate?.().toLocaleString("id-ID") || "waktu tidak tersedia";
+        metaText.textContent = `Sudah diabsen oleh: ${submittedBy}${substituteLabel} • ${savedAt}`;
       } else {
         metaText.textContent = "Absensi baru.";
       }
@@ -355,7 +373,7 @@ export function initAbsensi(profile) {
     try {
       const id = attendanceId(date, classId, subjectId);
       const wasExisting = Boolean(existingSession);
-      const selectedAssignment = assignments.find((item) => item.classId === classId && item.days.includes(dayForDate(date)) && item.subjectId === subjectId);
+      const selectedAssignment = assignments.find((item) => item.classId === classId && item.days.includes(dayForDate(date)) && item.subjectId === subjectId && (isAdmin || isSubstituteMode() || item.teacherId === profile.teacherId));
       const sessionRef = doc(db, "attendance", id);
       const sessionPayload = {
         date,
@@ -365,6 +383,9 @@ export function initAbsensi(profile) {
         academicYear,
         createdBy: existingSession?.createdBy || profile.uid || "",
         updatedBy: profile.uid || "",
+        submittedByUid: profile.uid || "",
+        submittedByName: profile.displayName || "Guru",
+        isSubstitute: isSubstituteMode(),
         createdAt: existingSession?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -418,6 +439,12 @@ export function initAbsensi(profile) {
     loadExistingAttendance();
   });
   classInput.addEventListener("change", () => {
+    resolveAttendanceSubject();
+    loadStudents();
+  });
+  substituteModeInput?.addEventListener("change", () => {
+    const selectedClass = classInput.value;
+    renderClassOptions(selectedClass);
     resolveAttendanceSubject();
     loadStudents();
   });
