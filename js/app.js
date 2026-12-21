@@ -5,6 +5,8 @@ import {
   signOutUser,
   watchAuthState
 } from "./auth.js";
+import { doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { db } from "./firebase-init.js";
 import { initDashboard, renderDashboard } from "./pages/dashboard.js";
 import { initAbsensi, renderAbsensi } from "./pages/absensi.js";
 import { initRekap, renderRekap } from "./pages/rekap.js";
@@ -28,6 +30,7 @@ const views = {
 };
 
 const bootView = document.querySelector("#bootView");
+const maintenanceView = document.querySelector("#maintenanceView");
 const loginView = document.querySelector("#loginView");
 const appView = document.querySelector("#appView");
 const loginForm = document.querySelector("#loginForm");
@@ -41,9 +44,17 @@ const appSidebar = document.querySelector("#appSidebar");
 const sidebarBackdrop = document.querySelector("#sidebarBackdrop");
 const pageContent = document.querySelector("#pageContent");
 const navButtons = document.querySelectorAll("[data-page]");
+const DEFAULT_SYSTEM_SETTINGS = Object.freeze({
+  appName: "WONG MIT",
+  tagline: "Sistem Informasi Madrasah",
+  version: "2.0",
+  maintenanceMode: false
+});
 
 let currentProfile = null;
 let currentPage = "dashboard";
+let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS };
+let systemSettingsUnsubscribe = null;
 let authRequest = 0;
 let pendingLoginError = "";
 const desktopBreakpoint = window.matchMedia("(min-width: 768px)");
@@ -82,8 +93,77 @@ function updateHeaderClock() {
 function showLogin(message = "") {
   bootView.hidden = true;
   appView.hidden = true;
+  maintenanceView.hidden = true;
   loginView.hidden = false;
   setLoginError(message);
+}
+
+function normalizeSystemSettings(data = {}) {
+  return {
+    appName: typeof data.appName === "string" && data.appName.trim() ? data.appName.trim() : DEFAULT_SYSTEM_SETTINGS.appName,
+    tagline: typeof data.tagline === "string" && data.tagline.trim() ? data.tagline.trim() : DEFAULT_SYSTEM_SETTINGS.tagline,
+    version: typeof data.version === "string" && data.version.trim() ? data.version.trim() : DEFAULT_SYSTEM_SETTINGS.version,
+    maintenanceMode: data.maintenanceMode === true
+  };
+}
+
+function applySystemSettings(data = {}) {
+  systemSettings = normalizeSystemSettings(data);
+  const { appName, tagline } = systemSettings;
+  document.title = `${appName} | ${tagline}`;
+  ["#topbarAppName", "#sidebarAppName", "#loginAppName", "#loginAsideAppName", "#maintenanceAppName"].forEach((selector) => {
+    const element = document.querySelector(selector);
+    if (element) element.textContent = appName;
+  });
+  ["#sidebarAppTagline", "#loginAppTagline", "#loginAsideTagline", "#maintenanceTagline"].forEach((selector) => {
+    const element = document.querySelector(selector);
+    if (element) element.textContent = tagline;
+  });
+  document.querySelectorAll(".brand-lockup img.app-logo").forEach((image) => { image.alt = `Logo ${appName}`; });
+}
+
+async function loadSystemSettings() {
+  let timeoutId;
+  try {
+    const readSettings = getDoc(doc(db, "settings", "system"))
+      .then((snapshot) => snapshot.exists() ? snapshot.data() : DEFAULT_SYSTEM_SETTINGS)
+      .catch(() => DEFAULT_SYSTEM_SETTINGS);
+    const timeout = new Promise((resolve) => { timeoutId = window.setTimeout(() => resolve(null), 1500); });
+    const settings = await Promise.race([readSettings, timeout]);
+    applySystemSettings(settings || DEFAULT_SYSTEM_SETTINGS);
+    return systemSettings;
+  } catch {
+    applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+    return systemSettings;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+function showMaintenance(profile = currentProfile) {
+  currentProfile = profile;
+  bootView.hidden = true;
+  loginView.hidden = true;
+  appView.hidden = true;
+  maintenanceView.hidden = false;
+}
+
+function watchSystemSettings() {
+  systemSettingsUnsubscribe?.();
+  try {
+    systemSettingsUnsubscribe = onSnapshot(doc(db, "settings", "system"), (snapshot) => {
+      applySystemSettings(snapshot.exists() ? snapshot.data() : DEFAULT_SYSTEM_SETTINGS);
+      if (!currentProfile || isAdminProfile(currentProfile)) return;
+      if (systemSettings.maintenanceMode) showMaintenance(currentProfile);
+      else if (!maintenanceView.hidden) showApplication(currentProfile);
+    }, () => {
+      // Settings memakai fallback default agar masalah jaringan tidak mengunci login.
+      applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+      if (currentProfile && !isAdminProfile(currentProfile) && !maintenanceView.hidden) showApplication(currentProfile);
+    });
+  } catch {
+    applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+  }
 }
 
 function setLoginError(message) {
@@ -104,10 +184,19 @@ function roleLabel(role) {
   return role || "Pengguna";
 }
 
+function isAdminProfile(profile) {
+  return ["admin", "Admin"].includes(profile?.role);
+}
+
 function showApplication(profile) {
   currentProfile = profile;
+  if (!isAdminProfile(profile) && systemSettings.maintenanceMode) {
+    showMaintenance(profile);
+    return;
+  }
   bootView.hidden = true;
   loginView.hidden = true;
+  maintenanceView.hidden = true;
   appView.hidden = false;
 
   const displayName = profile.displayName || "Pengguna";
@@ -123,6 +212,10 @@ function showApplication(profile) {
 }
 
 function renderPage(pageName) {
+  if (!isAdminProfile(currentProfile) && systemSettings.maintenanceMode) {
+    showMaintenance(currentProfile);
+    return;
+  }
   const page = views[pageName] || views.dashboard;
   currentPage = pageName in views ? pageName : "dashboard";
   pageContent.innerHTML = page.render(currentProfile || {});
@@ -194,6 +287,17 @@ sidebarLogoutButton.addEventListener("click", async () => {
   }
 });
 
+document.querySelector("#maintenanceLogoutButton").addEventListener("click", async () => {
+  try {
+    await signOutUser();
+  } catch (error) {
+    window.alert(getLoginErrorMessage(error));
+  }
+});
+
+applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+// Muat identitas aplikasi sejak shell dibuka; kegagalan Firestore memakai default.
+void loadSystemSettings();
 updateHeaderClock();
 setInterval(updateHeaderClock, 30000);
 setSidebarOpen(false);
@@ -202,6 +306,8 @@ watchAuthState(async (user) => {
   const requestId = ++authRequest;
   if (!user) {
     currentProfile = null;
+    systemSettingsUnsubscribe?.();
+    systemSettingsUnsubscribe = null;
     showLogin(pendingLoginError);
     pendingLoginError = "";
     return;
@@ -219,7 +325,10 @@ watchAuthState(async (user) => {
       await signOutUser();
       return;
     }
+    await loadSystemSettings();
+    if (requestId !== authRequest) return;
     showApplication(profile);
+    watchSystemSettings();
   } catch (error) {
     if (requestId !== authRequest) return;
     pendingLoginError = error?.code === "permission-denied"

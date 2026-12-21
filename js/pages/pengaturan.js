@@ -4,7 +4,8 @@ import {
   getDoc,
   getDocs,
   serverTimestamp,
-  setDoc
+  setDoc,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 
@@ -18,6 +19,9 @@ const BACKUP_COLLECTIONS = [
   "students",
   "attendance"
 ];
+const PROMOTION_SKIP = "__skip__";
+const PROMOTION_GRADUATE = "__graduate__";
+const PROMOTION_BATCH_SIZE = 450;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -55,7 +59,7 @@ function downloadJson(data, filename) {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function renderPengaturan(profile) {
@@ -63,57 +67,104 @@ export function renderPengaturan(profile) {
   return `
     <section class="master-page" aria-labelledby="pengaturanTitle">
       <div class="master-page-header">
-        <div><p class="page-eyebrow">PREFERENSI</p><h1 id="pengaturanTitle" class="page-title">Pengaturan</h1><p class="page-description">Kelola akademik dan identitas madrasah.</p></div>
+        <div><p class="page-eyebrow">PREFERENSI</p><h1 id="pengaturanTitle" class="page-title">Pengaturan</h1><p class="page-description">Kelola akademik, identitas madrasah, sistem, dan pergantian tahun ajaran.</p></div>
         <span id="pengaturanAccessLabel" class="master-count">${isAdmin ? "Akses Admin" : "Mode Baca"}</span>
       </div>
 
-      <div class="settings-grid">
-        <article class="settings-card">
-          <div class="settings-card-header"><span aria-hidden="true">▦</span><div><h2>Akademik</h2><p>Tahun ajaran, semester, dan hari libur.</p></div></div>
-          <form id="academicSettingsForm" class="settings-form">
-            <label class="master-field"><span>Tahun Ajaran</span><input id="academicYear" name="academicYear" type="text" maxlength="20" placeholder="Contoh: 2026/2027" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>Semester</span><select id="academicSemester" name="academicSemester" ${isAdmin ? "" : "disabled"}><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label>
-            <fieldset class="settings-holiday-fieldset"><legend>Hari Libur</legend><div id="academicHolidays">${["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"].map((day) => `<label><input type="checkbox" name="academicHolidays" value="${day}" ${isAdmin ? "" : "disabled"}> ${day}</label>`).join("")}</div></fieldset>
-            ${isAdmin ? '<p id="academicFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="academicSaveButton" class="master-primary-button" type="submit">Simpan Akademik</button>' : ""}
-          </form>
-        </article>
+      <div id="settingsMenu" class="settings-menu-grid">
+        <button class="settings-menu-card" type="button" data-settings-menu="academic"><span class="settings-menu-icon" aria-hidden="true">◷</span><span class="settings-menu-content"><strong>Akademik</strong><small id="settingsAcademicSummary">Tahun Ajaran · Semester · Hari Libur</small></span><span class="settings-menu-arrow" aria-hidden="true">›</span></button>
+        <button class="settings-menu-card" type="button" data-settings-menu="school"><span class="settings-menu-icon" aria-hidden="true">⌂</span><span class="settings-menu-content"><strong>Sekolah</strong><small id="settingsSchoolSummary">Nama Madrasah · Kepala Madrasah</small></span><span class="settings-menu-arrow" aria-hidden="true">›</span></button>
+        <button class="settings-menu-card" type="button" data-settings-menu="system"><span class="settings-menu-icon" aria-hidden="true">⚙</span><span class="settings-menu-content"><strong>Sistem</strong><small id="settingsSystemSummary">Nama Aplikasi · Tagline · Versi · Maintenance</small></span><span class="settings-menu-arrow" aria-hidden="true">›</span></button>
+        <button class="settings-menu-card ${isAdmin ? "" : "is-restricted"}" type="button" data-settings-menu="promotion" ${isAdmin ? "" : "disabled"}><span class="settings-menu-icon" aria-hidden="true">⇧</span><span class="settings-menu-content"><strong>Kenaikan &amp; Kelulusan</strong><small>Pergantian tahun ajaran dan arsip data siswa${isAdmin ? "" : " · Khusus admin"}</small></span><span class="settings-menu-arrow" aria-hidden="true">›</span></button>
+      </div>
 
-        <article class="settings-card">
-          <div class="settings-card-header"><span aria-hidden="true">⌂</span><div><h2>Identitas Madrasah</h2><p>Nama, kepala madrasah, dan NIP.</p></div></div>
-          <form id="schoolSettingsForm" class="settings-form">
-            <label class="master-field"><span>Nama Madrasah</span><input id="schoolName" name="schoolName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>Kepala Madrasah</span><input id="principalName" name="principalName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>NIP Kepala Madrasah</span><input id="principalNip" name="principalNip" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
-            <label class="master-field"><span>Logo Sekolah (URL)</span><input id="schoolLogoUrl" name="schoolLogoUrl" type="url" placeholder="https://..." ${isAdmin ? "" : "readonly"}></label>
-            ${isAdmin ? '<p id="schoolFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="schoolSaveButton" class="master-primary-button" type="submit">Simpan Identitas</button>' : ""}
-          </form>
-        </article>
+      <div id="settingsDetail" class="settings-detail" hidden>
+        <div class="settings-detail-header"><button id="settingsBackButton" class="master-secondary-button" type="button">← Kembali</button><div><p class="page-eyebrow">PENGATURAN</p><h2 id="settingsDetailTitle" class="page-title"></h2></div></div>
+        <section class="settings-panel" data-settings-panel="academic" hidden>
+          <article class="settings-card">
+            <div class="settings-card-header"><span aria-hidden="true">◷</span><div><h2>Akademik</h2><p>Tahun ajaran, semester, dan hari libur.</p></div></div>
+            <form id="academicSettingsForm" class="settings-form">
+              <label class="master-field"><span>Tahun Ajaran</span><input id="academicYear" name="academicYear" type="text" maxlength="20" placeholder="Contoh: 2026/2027" ${isAdmin ? "" : "readonly"}></label>
+              <label class="master-field"><span>Semester</span><select id="academicSemester" name="academicSemester" ${isAdmin ? "" : "disabled"}><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></label>
+              <fieldset class="settings-holiday-fieldset"><legend>Hari Libur</legend><div id="academicHolidays">${["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"].map((day) => `<label><input type="checkbox" name="academicHolidays" value="${day}" ${isAdmin ? "" : "disabled"}> ${day}</label>`).join("")}</div></fieldset>
+              ${isAdmin ? '<p id="academicFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="academicSaveButton" class="master-primary-button" type="submit">Simpan Akademik</button>' : ""}
+            </form>
+          </article>
+        </section>
 
-        ${isAdmin ? `<article class="settings-card settings-card--backup">
-          <div class="settings-card-header"><span aria-hidden="true">↓</span><div><h2>Backup Teknis</h2><p>Unduh seluruh koleksi utama dalam satu file JSON.</p></div></div>
-          <div class="settings-backup-copy"><p>Backup mencakup settings, users, teachers, classes, subjects, teachingAssignments, students, attendance, dan subkoleksi records.</p><p>File tidak berisi password atau token Firebase Auth.</p></div>
-          <button id="backupJsonButton" class="master-primary-button" type="button">Export Backup JSON</button>
-        </article>` : ""}
+        <section class="settings-panel" data-settings-panel="school" hidden>
+          <article class="settings-card">
+            <div class="settings-card-header"><span aria-hidden="true">⌂</span><div><h2>Sekolah</h2><p>Identitas resmi dan logo lokal madrasah.</p></div></div>
+            <div class="settings-logo-preview"><img src="./assets/logo-mita.png" alt="Logo MIS Tanbihul Athfal"><span>Logo madrasah · assets/logo-mita.png</span></div>
+            <form id="schoolSettingsForm" class="settings-form">
+              <label class="master-field"><span>Nama Madrasah</span><input id="schoolName" name="schoolName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
+              <label class="master-field"><span>Kepala Madrasah</span><input id="principalName" name="principalName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
+              <label class="master-field"><span>NIP Kepala Madrasah</span><input id="principalNip" name="principalNip" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
+              ${isAdmin ? '<p id="schoolFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="schoolSaveButton" class="master-primary-button" type="submit">Simpan Identitas</button>' : ""}
+            </form>
+          </article>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="system" hidden>
+          <article class="settings-card">
+            <div class="settings-card-header"><span aria-hidden="true">⚙</span><div><h2>Sistem</h2><p>Identitas aplikasi dan status layanan.</p></div></div>
+            <div class="settings-logo-pair"><div class="settings-logo-preview"><img src="./assets/logo-wongmit.png" alt="Logo WONG MIT"><span>Logo aplikasi · assets/logo-wongmit.png</span></div><div class="settings-logo-preview settings-logo-preview--favicon"><img src="./assets/logo-mita.png" alt="Favicon aplikasi"><span>Favicon · assets/logo-mita.png</span></div></div>
+            <form id="systemSettingsForm" class="settings-form">
+              <label class="master-field"><span>Nama Aplikasi</span><input id="systemAppName" name="appName" type="text" maxlength="100" ${isAdmin ? "" : "readonly"}></label>
+              <label class="master-field"><span>Tagline Aplikasi</span><input id="systemTagline" name="tagline" type="text" maxlength="160" ${isAdmin ? "" : "readonly"}></label>
+              <label class="master-field"><span>Versi Aplikasi</span><input id="systemVersion" name="version" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
+              <label class="settings-maintenance-toggle"><span><strong>Mode Maintenance</strong><small>Nonaktifkan layanan sementara untuk pemeliharaan.</small></span><input id="systemMaintenance" name="maintenanceMode" type="checkbox" ${isAdmin ? "" : "disabled"}><span class="settings-toggle-state" data-on="Aktif" data-off="Nonaktif"></span></label>
+              ${isAdmin ? '<p id="systemFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="systemSaveButton" class="master-primary-button" type="submit">Simpan Sistem</button>' : ""}
+            </form>
+          </article>
+          ${isAdmin ? '<article class="settings-card settings-card--backup"><div class="settings-card-header"><span aria-hidden="true">⇩</span><div><h2>Export Backup JSON</h2><p>Unduh seluruh koleksi Firestore dan subkoleksi records.</p></div></div><div class="settings-backup-copy"><p>Backup mencakup settings, users, teachers, classes, subjects, teachingAssignments, students, attendance, dan subkoleksi records.</p><p>Simpan arsip data di lokasi yang aman.</p></div><button id="backupJsonButton" class="master-primary-button" type="button">Export Backup JSON</button></article>' : ""}
+        </section>
+
+        <section class="settings-panel" data-settings-panel="promotion" hidden>
+          ${isAdmin ? '<article class="settings-card settings-promotion-card"><div class="settings-card-header"><span aria-hidden="true">⇧</span><div><h2>Kenaikan &amp; Kelulusan</h2><p>Pergantian tahun ajaran dan arsip data siswa.</p></div></div><p class="settings-promotion-notice">Proses ini mengubah kelas atau status siswa. Periksa pemetaan dan unduh arsip sebelum melanjutkan.</p><div class="settings-promotion-toolbar"><button id="promotionReloadButton" class="master-secondary-button" type="button">Muat Preview</button><span id="promotionYearLabel" class="master-count"></span></div><h3>Pemetaan Kelas</h3><div id="promotionClassMappings" class="settings-promotion-mappings"><p class="settings-empty">Muat preview untuk melihat kelas aktif.</p></div><h3>Penyesuaian Siswa</h3><p class="settings-promotion-help">Tujuan siswa dapat disesuaikan untuk tinggal kelas atau berpindah kelas paralel. Pilihan “Lewati” tidak mengubah data.</p><div id="promotionStudentMappings" class="settings-promotion-students"><p class="settings-empty">Belum ada data preview.</p></div><p id="promotionSummary" class="settings-promotion-summary" aria-live="polite">Naik: 0 · Lulus: 0 · Dilewati: 0</p><p id="promotionStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="promotionExecuteButton" class="master-primary-button" type="button" disabled>Backup &amp; Jalankan Kenaikan</button></article>' : '<article class="settings-card"><p>Menu ini khusus admin.</p></article>'}
+        </section>
       </div>
       <p id="pengaturanStatus" class="master-status" role="status" aria-live="polite"></p>
     </section>`;
 }
-
 export function initPengaturan(profile) {
   const isAdmin = profile.role === "admin";
   const statusLabel = document.querySelector("#pengaturanStatus");
   const academicFormStatus = document.querySelector("#academicFormStatus");
   const schoolFormStatus = document.querySelector("#schoolFormStatus");
+  const systemFormStatus = document.querySelector("#systemFormStatus");
   const academicForm = document.querySelector("#academicSettingsForm");
   const schoolForm = document.querySelector("#schoolSettingsForm");
+  const systemForm = document.querySelector("#systemSettingsForm");
   const academicYearInput = document.querySelector("#academicYear");
   const academicSemesterInput = document.querySelector("#academicSemester");
   const academicHolidayInputs = [...document.querySelectorAll("#academicHolidays input")];
   const schoolNameInput = document.querySelector("#schoolName");
   const principalNameInput = document.querySelector("#principalName");
   const principalNipInput = document.querySelector("#principalNip");
-  const schoolLogoInput = document.querySelector("#schoolLogoUrl");
+  const systemAppNameInput = document.querySelector("#systemAppName");
+  const systemTaglineInput = document.querySelector("#systemTagline");
+  const systemVersionInput = document.querySelector("#systemVersion");
+  const systemMaintenanceInput = document.querySelector("#systemMaintenance");
   const backupButton = document.querySelector("#backupJsonButton");
+  const settingsMenu = document.querySelector("#settingsMenu");
+  const settingsDetail = document.querySelector("#settingsDetail");
+  const settingsDetailTitle = document.querySelector("#settingsDetailTitle");
+  const promotionStatus = document.querySelector("#promotionStatus");
+  const promotionClassMappings = document.querySelector("#promotionClassMappings");
+  const promotionStudentMappings = document.querySelector("#promotionStudentMappings");
+  const promotionSummary = document.querySelector("#promotionSummary");
+  const promotionExecuteButton = document.querySelector("#promotionExecuteButton");
+  const promotionYearLabel = document.querySelector("#promotionYearLabel");
+  let activeClasses = [];
+  let promotionStudents = [];
+  let promotionLoaded = false;
+  let currentAcademicYear = "";
+  let nextAcademicYear = "";
+  let classTargets = new Map();
+  let academicSettings = {};
+  let schoolSettings = {};
+  let systemSettings = {};
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
@@ -127,25 +178,34 @@ export function initPengaturan(profile) {
   }
 
   function firestoreErrorMessage(error, fallback) {
-    if (error?.code === "permission-denied") {
-      return "Akses ditolak Firestore. Pastikan akun Admin aktif dan rules sudah dipublikasikan.";
-    }
-    if (error?.code === "unavailable") {
-      return "Firestore sedang tidak tersedia. Periksa koneksi internet.";
-    }
+    if (error?.code === "permission-denied") return "Akses ditolak Firestore. Pastikan akun Admin aktif dan rules sudah dipublikasikan.";
+    if (error?.code === "unavailable") return "Firestore sedang tidak tersedia. Periksa koneksi internet.";
     return error?.message ? `${fallback} (${error.message})` : fallback;
+  }
+
+  function updateMenuSummaries(academic = {}, school = {}, system = {}) {
+    const holidays = Array.isArray(academic.holidays) ? academic.holidays : String(academic.holidays || "").split(",").filter(Boolean);
+    document.querySelector("#settingsAcademicSummary").textContent = `${academic.academicYear || "Tahun ajaran belum diatur"} · Semester ${academic.semester || "Ganjil"} · ${holidays.length} hari libur`;
+    document.querySelector("#settingsSchoolSummary").textContent = `${school.name || "Nama madrasah belum diatur"} · ${school.principalName || "Kepala madrasah belum diatur"}`;
+    document.querySelector("#settingsSystemSummary").textContent = `${system.appName || "WONG MIT"} · ${system.tagline || "Sistem Informasi Madrasah"} · v${system.version || "2.0"} · Maintenance ${system.maintenanceMode ? "Aktif" : "Nonaktif"}`;
   }
 
   async function loadSettings() {
     setStatus("Memuat pengaturan...");
     try {
-      const [academicSnapshot, schoolSnapshot] = await Promise.all([
+      const [academicSnapshot, schoolSnapshot, systemSnapshot] = await Promise.all([
         getDoc(doc(db, "settings", "academic")),
-        getDoc(doc(db, "settings", "school"))
+        getDoc(doc(db, "settings", "school")),
+        getDoc(doc(db, "settings", "system"))
       ]);
       const academic = academicSnapshot.exists() ? academicSnapshot.data() : {};
       const school = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
-      academicYearInput.value = academic.academicYear || "";
+      const system = systemSnapshot.exists() ? systemSnapshot.data() : {};
+      academicSettings = academic;
+      schoolSettings = school;
+      systemSettings = system;
+      currentAcademicYear = academic.academicYear || "";
+      academicYearInput.value = currentAcademicYear;
       academicSemesterInput.value = academic.semester || "Ganjil";
       const holidays = Array.isArray(academic.holidays)
         ? academic.holidays
@@ -154,7 +214,11 @@ export function initPengaturan(profile) {
       schoolNameInput.value = school.name || "";
       principalNameInput.value = school.principalName || "";
       principalNipInput.value = school.principalNip || "";
-      schoolLogoInput.value = school.logoUrl || "";
+      systemAppNameInput.value = system.appName || "WONG MIT";
+      systemTaglineInput.value = system.tagline || "Sistem Informasi Madrasah";
+      systemVersionInput.value = system.version || "2.0";
+      systemMaintenanceInput.checked = system.maintenanceMode === true;
+      updateMenuSummaries(academic, school, system);
       setStatus("");
     } catch (error) {
       setStatus("Pengaturan gagal dimuat. Periksa koneksi dan akses Firestore.", true);
@@ -162,14 +226,175 @@ export function initPengaturan(profile) {
     }
   }
 
+  function showSettingsDetail(menuKey) {
+    if (menuKey === "promotion" && !isAdmin) return;
+    const panel = [...settingsDetail.querySelectorAll("[data-settings-panel]")].find((item) => item.dataset.settingsPanel === menuKey);
+    if (!panel) return;
+    settingsMenu.hidden = true;
+    settingsDetail.hidden = false;
+    [...settingsDetail.querySelectorAll("[data-settings-panel]")].forEach((item) => { item.hidden = item !== panel; });
+    settingsDetailTitle.textContent = [...settingsMenu.querySelectorAll("[data-settings-menu]")].find((item) => item.dataset.settingsMenu === menuKey)?.querySelector("strong")?.textContent || "Pengaturan";
+    if (menuKey === "promotion" && isAdmin && !promotionLoaded) loadPromotionPreview();
+  }
+
+  function nextAcademicYearValue(year) {
+    const match = String(year || "").match(/^(\d{4})\s*[/\-]\s*(\d{4})$/);
+    if (!match || Number(match[2]) !== Number(match[1]) + 1) return "";
+    return `${Number(match[1]) + 1}/${Number(match[2]) + 1}`;
+  }
+
+  function automaticTarget(classItem) {
+    const match = classItem.name.match(/(\d+)\s*([A-Za-z]*)$/);
+    if (!match) return PROMOTION_SKIP;
+    const grade = Number(match[1]);
+    if (grade === 6) return PROMOTION_GRADUATE;
+    const target = activeClasses.find((item) => {
+      const targetMatch = item.name.match(/(\d+)\s*([A-Za-z]*)$/);
+      return targetMatch
+        && Number(targetMatch[1]) === grade + 1
+        && targetMatch[2].toLocaleLowerCase("id") === match[2].toLocaleLowerCase("id");
+    });
+    return target?.id || PROMOTION_SKIP;
+  }
+
+  function promotionTargetOptions(selectedValue) {
+    return `${activeClasses.map((item) => `<option value="${escapeHtml(item.id)}" ${selectedValue === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}<option value="${PROMOTION_GRADUATE}" ${selectedValue === PROMOTION_GRADUATE ? "selected" : ""}>Lulus</option><option value="${PROMOTION_SKIP}" ${selectedValue === PROMOTION_SKIP ? "selected" : ""}>Lewati / tetap</option>`;
+  }
+
+  function renderPromotionStudents() {
+    if (!promotionStudents.length) {
+      promotionStudentMappings.innerHTML = '<p class="settings-empty">Tidak ada siswa aktif pada tahun ajaran ini.</p>';
+      return;
+    }
+    promotionStudentMappings.innerHTML = `<div class="settings-promotion-student-header"><span>Siswa</span><span>Kelas asal</span><span>Tujuan</span></div>${promotionStudents.map((student) => {
+      const mapping = classTargets.get(student.classId) || PROMOTION_SKIP;
+      const isCurrentYear = !student.academicYear || !currentAcademicYear || student.academicYear === currentAcademicYear;
+      const locked = !isCurrentYear || !classTargets.has(student.classId);
+      const selected = locked ? PROMOTION_SKIP : mapping;
+      const reason = !isCurrentYear ? `Tahun ajaran ${student.academicYear} berbeda` : !classTargets.has(student.classId) ? "Kelas tidak aktif / tidak ditemukan" : "";
+      return `<div class="settings-promotion-student-row"><span><strong>${escapeHtml(student.name || student.id)}</strong><small>${escapeHtml(reason || student.nisn || "")}</small></span><span>${escapeHtml(activeClasses.find((item) => item.id === student.classId)?.name || student.className || student.classId || "-")}</span><select data-promotion-student="${escapeHtml(student.id)}" data-source-class="${escapeHtml(student.classId)}" data-manual="false" ${locked ? "disabled" : ""}>${promotionTargetOptions(selected)}</select></div>`;
+    }).join("")}`;
+    promotionStudentMappings.querySelectorAll("select[data-promotion-student]").forEach((select) => {
+      select.addEventListener("change", () => {
+        select.dataset.manual = "true";
+        updatePromotionSummary();
+      });
+    });
+  }
+
+  function promotionCounts() {
+    let promoted = 0;
+    let graduated = 0;
+    let skipped = 0;
+    const choices = new Map([...promotionStudentMappings.querySelectorAll("select[data-promotion-student]")].map((select) => [select.dataset.promotionStudent, select.value]));
+    promotionStudents.forEach((student) => {
+      const target = choices.get(student.id) || PROMOTION_SKIP;
+      if (target === PROMOTION_SKIP || !activeClasses.some((item) => item.id === target) && target !== PROMOTION_GRADUATE) skipped += 1;
+      else if (target === PROMOTION_GRADUATE) graduated += 1;
+      else promoted += 1;
+    });
+    return { promoted, graduated, skipped, choices };
+  }
+
+  function updatePromotionSummary() {
+    const counts = promotionCounts();
+    promotionSummary.textContent = `Naik: ${counts.promoted} · Lulus: ${counts.graduated} · Dilewati: ${counts.skipped}`;
+    promotionExecuteButton.disabled = !promotionLoaded || counts.promoted + counts.graduated === 0;
+  }
+
+  function renderPromotionPreview() {
+    classTargets = new Map(activeClasses.map((item) => [item.id, automaticTarget(item)]));
+    promotionClassMappings.innerHTML = activeClasses.length
+      ? activeClasses.map((item) => `<label class="settings-promotion-class-row"><strong>${escapeHtml(item.name)}</strong><span aria-hidden="true">→</span><select data-promotion-class="${escapeHtml(item.id)}">${promotionTargetOptions(classTargets.get(item.id))}</select></label>`).join("")
+      : '<p class="settings-empty">Belum ada kelas aktif.</p>';
+    renderPromotionStudents();
+    promotionLoaded = true;
+    updatePromotionSummary();
+  }
+
+  async function loadPromotionPreview() {
+    if (!isAdmin) return;
+    const reloadButton = document.querySelector("#promotionReloadButton");
+    reloadButton.disabled = true;
+    reloadButton.textContent = "Memuat...";
+    setFormStatus(promotionStatus, "Memuat kelas dan siswa aktif...");
+    try {
+      const [classSnapshot, studentSnapshot, academicSnapshot] = await Promise.all([
+        getDocs(collection(db, "classes")),
+        getDocs(collection(db, "students")),
+        getDoc(doc(db, "settings", "academic"))
+      ]);
+      activeClasses = classSnapshot.docs.map((item) => ({ id: item.id, name: item.data().name || item.id, status: item.data().status || "Aktif" })).filter((item) => item.status === "Aktif").sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
+      const academic = academicSnapshot.exists() ? academicSnapshot.data() : {};
+      currentAcademicYear = academic.academicYear || currentAcademicYear;
+      nextAcademicYear = nextAcademicYearValue(currentAcademicYear);
+      promotionStudents = studentSnapshot.docs.map((snapshot) => ({
+        id: snapshot.id,
+        name: snapshot.data().name || snapshot.id,
+        nisn: snapshot.data().nisn || "",
+        classId: snapshot.data().classId || "",
+        className: snapshot.data().className || "",
+        academicYear: snapshot.data().academicYear || "",
+        status: snapshot.data().status || "Aktif"
+      })).filter((item) => item.status === "Aktif").sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+      promotionYearLabel.textContent = currentAcademicYear ? `${currentAcademicYear} → ${nextAcademicYear || "Tahun ajaran berikutnya"}` : "Tahun ajaran belum diatur";
+      renderPromotionPreview();
+      setFormStatus(promotionStatus, nextAcademicYear ? "Preview siap. Periksa pemetaan kelas dan siswa." : "Format Tahun Ajaran harus seperti 2026/2027 sebelum proses dapat dijalankan.", !nextAcademicYear);
+    } catch (error) {
+      promotionLoaded = false;
+      promotionExecuteButton.disabled = true;
+      setFormStatus(promotionStatus, firestoreErrorMessage(error, "Preview kenaikan gagal dimuat."), true);
+      console.error(error);
+    } finally {
+      reloadButton.disabled = false;
+      reloadButton.textContent = "Muat Preview";
+    }
+  }
+
+  async function createBackupData() {
+    const backup = { format: "wongmit-v2-firestore-backup", version: 1, exportedAt: new Date().toISOString(), collections: {} };
+    for (const collectionName of BACKUP_COLLECTIONS) {
+      const snapshot = await getDocs(collection(db, collectionName));
+      backup.collections[collectionName] = {};
+      snapshot.forEach((documentSnapshot) => {
+        backup.collections[collectionName][documentSnapshot.id] = firestoreValue(documentSnapshot.data());
+      });
+      if (collectionName === "attendance") {
+        backup.collections.attendanceRecords = {};
+        for (const attendanceDoc of snapshot.docs) {
+          const recordsSnapshot = await getDocs(collection(db, "attendance", attendanceDoc.id, "records"));
+          backup.collections.attendanceRecords[attendanceDoc.id] = {};
+          recordsSnapshot.forEach((recordDoc) => {
+            backup.collections.attendanceRecords[attendanceDoc.id][recordDoc.id] = firestoreValue(recordDoc.data());
+          });
+        }
+      }
+    }
+    return backup;
+  }
+
+  async function exportBackup() {
+    if (!isAdmin || !backupButton) return;
+    backupButton.disabled = true;
+    backupButton.textContent = "Menyiapkan Backup...";
+    try {
+      const backup = await createBackupData();
+      downloadJson(backup, `WONGMIT_BACKUP_${localDateString()}_${Date.now()}.json`);
+      setStatus("Backup JSON berhasil dibuat.");
+    } catch (error) {
+      setStatus(firestoreErrorMessage(error, "Backup JSON gagal dibuat."), true);
+      console.error(error);
+    } finally {
+      backupButton.disabled = false;
+      backupButton.textContent = "Export Backup JSON";
+    }
+  }
+
   async function saveAcademic(event) {
     event.preventDefault();
     if (!isAdmin) return;
     const academicYear = academicYearInput.value.trim();
-    if (!academicYear) {
-      setStatus("Tahun Ajaran wajib diisi.", true);
-      return;
-    }
+    if (!academicYear) return setFormStatus(academicFormStatus, "Tahun Ajaran wajib diisi.", true);
     const button = document.querySelector("#academicSaveButton");
     button.disabled = true;
     button.textContent = "Menyimpan...";
@@ -181,8 +406,11 @@ export function initPengaturan(profile) {
         holidays: academicHolidayInputs.filter((input) => input.checked).map((input) => input.value),
         updatedAt: serverTimestamp()
       }, { merge: true });
+      currentAcademicYear = academicYear;
+      academicSettings = { ...academicSettings, academicYear, semester: academicSemesterInput.value, holidays: academicHolidayInputs.filter((input) => input.checked).map((input) => input.value) };
       setStatus("Pengaturan akademik berhasil disimpan.");
       setFormStatus(academicFormStatus, "Pengaturan akademik berhasil disimpan.");
+      updateMenuSummaries(academicSettings, schoolSettings, systemSettings);
     } catch (error) {
       const message = firestoreErrorMessage(error, "Pengaturan akademik gagal disimpan.");
       setStatus(message, true);
@@ -198,26 +426,18 @@ export function initPengaturan(profile) {
     event.preventDefault();
     if (!isAdmin) return;
     const name = schoolNameInput.value.trim();
-    if (!name) {
-      setStatus("Nama madrasah wajib diisi.", true);
-      return;
-    }
+    if (!name) return setFormStatus(schoolFormStatus, "Nama madrasah wajib diisi.", true);
     const button = document.querySelector("#schoolSaveButton");
     button.disabled = true;
     button.textContent = "Menyimpan...";
     setFormStatus(schoolFormStatus, "Menyimpan identitas madrasah...");
+    const school = { name, principalName: principalNameInput.value.trim(), principalNip: principalNipInput.value.trim() };
     try {
-      const formData = new FormData(schoolForm);
-      const schoolPayload = {
-        name: String(formData.get("schoolName") || "").trim(),
-        principalName: String(formData.get("principalName") || "").trim(),
-        principalNip: String(formData.get("principalNip") || "").trim(),
-        logoUrl: String(formData.get("schoolLogoUrl") || "").trim(),
-        updatedAt: serverTimestamp()
-      };
-      await setDoc(doc(db, "settings", "school"), schoolPayload, { merge: true });
+      await setDoc(doc(db, "settings", "school"), { ...school, updatedAt: serverTimestamp() }, { merge: true });
+      schoolSettings = { ...schoolSettings, ...school };
       setStatus("Identitas madrasah berhasil disimpan.");
       setFormStatus(schoolFormStatus, "Identitas madrasah berhasil disimpan.");
+      updateMenuSummaries(academicSettings, schoolSettings, systemSettings);
     } catch (error) {
       const message = firestoreErrorMessage(error, "Identitas madrasah gagal disimpan.");
       setStatus(message, true);
@@ -229,48 +449,132 @@ export function initPengaturan(profile) {
     }
   }
 
-  async function exportBackup() {
+  async function saveSystem(event) {
+    event.preventDefault();
     if (!isAdmin) return;
-    backupButton.disabled = true;
-    backupButton.textContent = "Menyiapkan Backup...";
+    const appName = systemAppNameInput.value.trim();
+    if (!appName) return setFormStatus(systemFormStatus, "Nama aplikasi wajib diisi.", true);
+    const button = document.querySelector("#systemSaveButton");
+    button.disabled = true;
+    button.textContent = "Menyimpan...";
+    setFormStatus(systemFormStatus, "Menyimpan pengaturan sistem...");
+    const system = { appName, tagline: systemTaglineInput.value.trim(), version: systemVersionInput.value.trim(), maintenanceMode: systemMaintenanceInput.checked };
     try {
-      const backup = {
-        format: "wongmit-v2-firestore-backup",
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        collections: {}
-      };
-      for (const collectionName of BACKUP_COLLECTIONS) {
-        const snapshot = await getDocs(collection(db, collectionName));
-        backup.collections[collectionName] = {};
-        snapshot.forEach((documentSnapshot) => {
-          backup.collections[collectionName][documentSnapshot.id] = firestoreValue(documentSnapshot.data());
-        });
-        if (collectionName === "attendance") {
-          backup.collections.attendanceRecords = {};
-          const attendanceDocs = snapshot.docs;
-          for (const attendanceDoc of attendanceDocs) {
-            const recordsSnapshot = await getDocs(collection(db, "attendance", attendanceDoc.id, "records"));
-            backup.collections.attendanceRecords[attendanceDoc.id] = {};
-            recordsSnapshot.forEach((recordDoc) => {
-              backup.collections.attendanceRecords[attendanceDoc.id][recordDoc.id] = firestoreValue(recordDoc.data());
-            });
-          }
-        }
-      }
-      downloadJson(backup, `WONGMIT_BACKUP_${localDateString()}_${Date.now()}.json`);
-      setStatus("Backup JSON berhasil dibuat.");
+      await setDoc(doc(db, "settings", "system"), { ...system, updatedAt: serverTimestamp() }, { merge: true });
+      systemSettings = { ...systemSettings, ...system };
+      setStatus("Pengaturan sistem berhasil disimpan.");
+      setFormStatus(systemFormStatus, "Pengaturan sistem berhasil disimpan.");
+      updateMenuSummaries(academicSettings, schoolSettings, systemSettings);
     } catch (error) {
-      setStatus("Backup JSON gagal dibuat. Periksa koneksi dan akses Firestore.", true);
+      const message = firestoreErrorMessage(error, "Pengaturan sistem gagal disimpan.");
+      setStatus(message, true);
+      setFormStatus(systemFormStatus, message, true);
       console.error(error);
     } finally {
-      backupButton.disabled = false;
-      backupButton.textContent = "Export Backup JSON";
+      button.disabled = false;
+      button.textContent = "Simpan Sistem";
     }
   }
 
-  academicForm.addEventListener("submit", saveAcademic);
-  schoolForm.addEventListener("submit", saveSchool);
+  async function executePromotion() {
+    if (!isAdmin || !promotionLoaded) return;
+    if (!nextAcademicYear) return setFormStatus(promotionStatus, "Perbaiki Tahun Ajaran ke format YYYY/YYYY terlebih dahulu.", true);
+    const preview = promotionCounts();
+    if (!preview.promoted && !preview.graduated) return setFormStatus(promotionStatus, "Tidak ada siswa yang dipilih untuk diproses.", true);
+    const previewSummary = `Preview: naik kelas ${preview.promoted}, lulus ${preview.graduated}, dilewati ${preview.skipped} siswa. Tahun ajaran berikutnya: ${nextAcademicYear}.`;
+    if (!window.confirm(`${previewSummary}\n\nKonfirmasi 1 dari 2: lanjutkan pemeriksaan data dan proses?`)) return;
+
+    promotionExecuteButton.disabled = true;
+    promotionExecuteButton.textContent = "Memeriksa data...";
+    let promoted = 0;
+    let graduated = 0;
+    let skipped = 0;
+    let backupName = "";
+    try {
+      const latestSnapshot = await getDocs(collection(db, "students"));
+      const latestStudents = new Map(latestSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data()]));
+      const operations = [];
+      for (const student of promotionStudents) {
+        const target = preview.choices.get(student.id) || PROMOTION_SKIP;
+        if (target === PROMOTION_SKIP) { skipped += 1; continue; }
+        const latest = latestStudents.get(student.id);
+        if (!latest || (latest.status || "Aktif") !== "Aktif" || (latest.classId || "") !== student.classId || (latest.academicYear || "") !== student.academicYear) {
+          skipped += 1;
+          continue;
+        }
+        if (target === PROMOTION_GRADUATE) {
+          operations.push({ id: student.id, type: "graduated", patch: { status: "Lulus", graduatedYear: currentAcademicYear, updatedAt: serverTimestamp() } });
+        } else {
+          const destination = activeClasses.find((item) => item.id === target);
+          if (!destination) { skipped += 1; continue; }
+          operations.push({ id: student.id, type: "promoted", patch: { classId: destination.id, className: destination.name, academicYear: nextAcademicYear, updatedAt: serverTimestamp() } });
+        }
+      }
+      promoted = operations.filter((operation) => operation.type === "promoted").length;
+      graduated = operations.filter((operation) => operation.type === "graduated").length;
+      if (!operations.length) {
+        setFormStatus(promotionStatus, `Tidak ada perubahan yang aman untuk diterapkan. Dilewati: ${skipped} siswa.`);
+        return;
+      }
+      const executionSummary = `Akan naik kelas: ${promoted} siswa. Akan lulus: ${graduated} siswa. Dilewati: ${skipped} siswa. Tahun ajaran berikutnya: ${nextAcademicYear}.`;
+      if (!window.confirm(`${executionSummary}\n\nKonfirmasi 2 dari 2: setuju menjalankan proses? Backup JSON akan dibuat dan diunduh tepat sebelum perubahan.`)) {
+        setFormStatus(promotionStatus, "Dibatalkan. Tidak ada data siswa yang diubah.");
+        return;
+      }
+
+      promotionExecuteButton.textContent = "Membuat arsip...";
+      setFormStatus(promotionStatus, "Membuat backup JSON lengkap sebelum perubahan...");
+      const backup = await createBackupData();
+      backupName = `WONGMIT_ARSIP_SEBELUM_KENAIKAN_${localDateString()}_${Date.now()}.json`;
+      downloadJson(backup, backupName);
+      promotionExecuteButton.textContent = "Memproses siswa...";
+      setFormStatus(promotionStatus, "Backup diunduh. Menerapkan perubahan secara bertahap...");
+      promoted = 0;
+      graduated = 0;
+      for (let offset = 0; offset < operations.length; offset += PROMOTION_BATCH_SIZE) {
+        const chunk = operations.slice(offset, offset + PROMOTION_BATCH_SIZE);
+        const batch = writeBatch(db);
+        chunk.forEach((operation) => batch.update(doc(db, "students", operation.id), operation.patch));
+        await batch.commit();
+        promoted += chunk.filter((operation) => operation.type === "promoted").length;
+        graduated += chunk.filter((operation) => operation.type === "graduated").length;
+      }
+      const result = `Selesai. Berhasil dinaikkan: ${promoted} · Diluluskan: ${graduated} · Dilewati: ${skipped}. Backup: ${backupName}`;
+      setFormStatus(promotionStatus, result);
+      setStatus("Kenaikan dan kelulusan berhasil diproses.");
+      promotionLoaded = false;
+      await loadPromotionPreview();
+      if (promotionLoaded) setFormStatus(promotionStatus, result);
+    } catch (error) {
+      const partialResult = `Berhasil naik: ${promoted} · Lulus: ${graduated} · Dilewati: ${skipped}. ${backupName ? `Backup: ${backupName}. ` : ""}`;
+      setFormStatus(promotionStatus, `${partialResult}${firestoreErrorMessage(error, "Proses kenaikan/kelulusan gagal. Batch yang sudah commit tidak dibatalkan.")}`, true);
+      console.error(error);
+    } finally {
+      promotionExecuteButton.disabled = false;
+      promotionExecuteButton.textContent = "Backup & Jalankan Kenaikan";
+      updatePromotionSummary();
+    }
+  }
+  settingsMenu.querySelectorAll("[data-settings-menu]").forEach((button) => button.addEventListener("click", () => showSettingsDetail(button.dataset.settingsMenu)));
+  document.querySelector("#settingsBackButton").addEventListener("click", () => {
+    settingsDetail.hidden = true;
+    settingsMenu.hidden = false;
+  });
+  document.querySelector("#promotionReloadButton")?.addEventListener("click", loadPromotionPreview);
+  promotionClassMappings.addEventListener("change", (event) => {
+    const select = event.target.closest("select[data-promotion-class]");
+    if (!select) return;
+    classTargets.set(select.dataset.promotionClass, select.value);
+    promotionStudentMappings.querySelectorAll("select[data-promotion-student]").forEach((studentSelect) => {
+      if (studentSelect.dataset.sourceClass === select.dataset.promotionClass && studentSelect.dataset.manual !== "true") studentSelect.value = select.value;
+    });
+    updatePromotionSummary();
+  });
+  promotionExecuteButton?.addEventListener("click", executePromotion);
+  academicForm?.addEventListener("submit", saveAcademic);
+  schoolForm?.addEventListener("submit", saveSchool);
+  systemForm?.addEventListener("submit", saveSystem);
+  systemMaintenanceInput?.addEventListener("change", () => systemMaintenanceInput.closest(".settings-maintenance-toggle")?.classList.toggle("is-enabled", systemMaintenanceInput.checked));
   backupButton?.addEventListener("click", exportBackup);
   loadSettings();
 }

@@ -22,6 +22,16 @@
     <span class="boot-copy">Menyiapkan ruang kerja...</span>
   </div>
 
+  <main id="maintenanceView" class="maintenance-view" aria-live="polite" hidden>
+    <section class="maintenance-card">
+      <img class="app-logo maintenance-logo" src="./assets/logo-wongmit.png" alt="Logo aplikasi">
+      <p id="maintenanceAppName" class="page-eyebrow">WONG MIT</p>
+      <p id="maintenanceTagline" class="maintenance-tagline">Sistem Informasi Madrasah</p>
+      <h1>Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.</h1>
+      <button id="maintenanceLogoutButton" class="master-secondary-button" type="button">Kembali ke halaman login</button>
+    </section>
+  </main>
+
   <main id="loginView" class="login-layout" hidden>
     <section class="login-aside" aria-label="WONG MIT">
       <div class="login-brand-pair">
@@ -35,9 +45,9 @@
         </div>
       </div>
       <div class="login-aside-copy">
-        <p class="eyebrow">RUANG KERJA DIGITAL GURU</p>
+        <p id="loginAsideAppName" class="eyebrow">WONG MIT</p>
         <h1>Semua urusan<br>guru, lebih tertata.</h1>
-        <p class="aside-description">Satu ruang untuk mendukung kegiatan belajar dan administrasi sekolah.</p>
+        <p id="loginAsideTagline" class="aside-description">Sistem Informasi Madrasah</p>
       </div>
       <div class="aside-footer">
         <span class="aside-rule"></span>
@@ -57,8 +67,9 @@
             <span>MIS Tanbihul Athfal</span>
           </div>
         </div>
-        <p class="eyebrow login-eyebrow">SELAMAT DATANG KEMBALI</p>
+        <p id="loginAppName" class="eyebrow login-eyebrow">WONG MIT</p>
         <h2 id="loginTitle">Masuk ke akun</h2>
+        <p id="loginAppTagline" class="login-app-tagline">Sistem Informasi Madrasah</p>
         <p class="form-intro">Gunakan username dan password yang diberikan administrator.</p>
 
         <form id="loginForm" class="login-form" novalidate>
@@ -111,7 +122,7 @@
       <a class="brand-lockup sidebar-brand" href="./" aria-label="WONG MIT dashboard">
         <img class="app-logo sidebar-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
       </a>
-      <div class="sidebar-title"><strong>WONG MIT</strong><span>Website ONline Guru</span></div>
+      <div class="sidebar-title"><strong id="sidebarAppName">WONG MIT</strong><span id="sidebarAppTagline">Sistem Informasi Madrasah</span></div>
       <p class="nav-caption">MENU UTAMA</p>
       <nav class="primary-nav" aria-label="Navigasi utama">
         <button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
@@ -138,7 +149,7 @@
       <header class="topbar">
         <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">≡</button>
         <div class="topbar-title">
-          <p class="topbar-kicker">WONG MIT <span>/</span> <span id="currentPageLabel">Dashboard</span></p>
+          <p class="topbar-kicker"><span id="topbarAppName">WONG MIT</span> <span class="topbar-separator">/</span> <span id="currentPageLabel">Dashboard</span></p>
           <p id="schoolName" class="topbar-school">MIS Tanbihul Athfal</p>
         </div>
         <div class="topbar-actions">
