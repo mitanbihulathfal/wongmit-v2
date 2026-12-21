@@ -16,6 +16,7 @@ import { initKelas, renderKelas } from "./pages/kelas.js";
 import { initMapel, renderMapel } from "./pages/mapel.js";
 import { initGuruMengajar, renderGuruMengajar } from "./pages/gurumengajar.js";
 import { initSiswa, renderSiswa } from "./pages/siswa.js";
+import { initEkskul, renderEkskul } from "./pages/ekskul.js";
 
 const views = {
   dashboard: { label: "Dashboard", render: renderDashboard, init: initDashboard },
@@ -26,6 +27,7 @@ const views = {
   gurumengajar: { label: "Guru Mengajar", render: renderGuruMengajar, init: initGuruMengajar },
   absensi: { label: "Absensi", render: renderAbsensi, init: initAbsensi },
   rekap: { label: "Rekap", render: renderRekap, init: initRekap },
+  ekskul: { label: "Ekstrakurikuler", render: renderEkskul, init: initEkskul },
   pengaturan: { label: "Pengaturan", render: renderPengaturan, init: initPengaturan }
 };
 
@@ -188,6 +190,11 @@ function isAdminProfile(profile) {
   return ["admin", "Admin"].includes(profile?.role);
 }
 
+function canAccessEkskul(profile) {
+  const role = String(profile?.role || "").toLowerCase();
+  return role === "admin" || role.includes("guru") || role === "wali kelas" || role === "kepala sekolah";
+}
+
 function showApplication(profile) {
   currentProfile = profile;
   if (!isAdminProfile(profile) && systemSettings.maintenanceMode) {
@@ -198,6 +205,8 @@ function showApplication(profile) {
   loginView.hidden = true;
   maintenanceView.hidden = true;
   appView.hidden = false;
+  const ekskulNav = document.querySelector("#ekskulNav");
+  if (ekskulNav) ekskulNav.hidden = !canAccessEkskul(profile);
 
   const displayName = profile.displayName || "Pengguna";
   document.querySelector("#userName").textContent = displayName;
@@ -216,6 +225,7 @@ function renderPage(pageName) {
     showMaintenance(currentProfile);
     return;
   }
+  if (pageName === "ekskul" && !canAccessEkskul(currentProfile)) pageName = "dashboard";
   const page = views[pageName] || views.dashboard;
   currentPage = pageName in views ? pageName : "dashboard";
   pageContent.innerHTML = page.render(currentProfile || {});

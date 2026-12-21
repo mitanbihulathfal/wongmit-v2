@@ -121,6 +121,7 @@ button { cursor: pointer; }
 .nav-caption { color: #91a8c2; font-size: 10px; font-weight: 700; letter-spacing: .12em; margin: 28px 10px 13px; }
 .primary-nav { display: grid; gap: 5px; overflow-y: auto; }
 .nav-link { align-items: center; background: transparent; border: 0; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; color: #c7d5e5; display: flex; font-size: 13px; font-weight: 600; gap: 12px; min-height: 44px; padding: 0 12px; text-align: left; }
+#ekskulNav[hidden] { display: none; }
 .nav-link:hover { background: rgb(255 255 255 / 8%); color: #fff; }
 .nav-link.is-active { background: rgb(40 92 168 / 65%); border-left-color: var(--gold); color: #fff; }
 .nav-icon { align-items: center; display: inline-flex; font-size: 20px; height: 20px; justify-content: center; width: 20px; }
@@ -235,7 +236,7 @@ button { cursor: pointer; }
 .master-role-fieldset input { accent-color: var(--blue); height: 16px; width: 16px; }
 .master-form-note { background: #f3f6fa; border-left: 3px solid var(--gold); color: #66768b; font-size: 11px; line-height: 1.6; margin: 0; padding: 11px 12px; }
 .master-import-preview { background: #f3f6fa; border: 1px solid #dce3ed; border-radius: 6px; color: #607189; font-size: 12px; line-height: 1.7; max-height: 180px; min-height: 58px; overflow-y: auto; padding: 11px 12px; }
-.siswa-print-area, .rekap-print-area { display: none; }
+.siswa-print-area, .rekap-print-area, .ekskul-print-area { display: none; }
 .guru-import-progress { background: #f3f6fa; border: 1px solid #dce3ed; border-radius: 6px; padding: 10px 12px; }
 .guru-import-progress-text { align-items: center; color: #607189; display: flex; font-size: 11px; justify-content: space-between; margin-bottom: 8px; }
 .guru-import-progress progress { accent-color: var(--blue); height: 8px; width: 100%; }
@@ -303,6 +304,63 @@ button { cursor: pointer; }
 .settings-promotion-student-row small { color: #8491a2; font-size: 9px; }
 .settings-promotion-help, .settings-empty { color: #738096; font-size: 10px; line-height: 1.55; margin: 0 0 9px; }
 .settings-promotion-summary { background: #eef4fb; border-radius: 5px; color: var(--navy); font-size: 11px; font-weight: 700; margin: 14px 0; padding: 10px 12px; }
+.ekskul-page { width: 100%; }
+.ekskul-tabs { border-bottom: 1px solid #dce4ed; display: flex; gap: 5px; margin: 22px 0 10px; overflow-x: auto; }
+.ekskul-tabs button { background: transparent; border: 0; border-bottom: 3px solid transparent; color: #68788d; flex: 0 0 auto; font-size: 12px; font-weight: 700; min-height: 42px; padding: 8px 13px; }
+.ekskul-tabs button[aria-selected="true"] { border-bottom-color: var(--gold); color: var(--navy); }
+.ekskul-tab-panel[hidden] { display: none !important; }
+.ekskul-tab-panel { padding-top: 12px; }
+.ekskul-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.ekskul-card { background: #fff; border: 1px solid #dce4ed; border-bottom: 3px solid var(--gold); border-radius: 8px; display: flex; flex-direction: column; min-width: 0; }
+.ekskul-card.is-selected { border-color: var(--blue); box-shadow: 0 5px 18px rgb(15 41 66 / 8%); }
+.ekskul-card-main { align-items: flex-start; background: transparent; border: 0; color: inherit; display: flex; gap: 12px; padding: 15px; text-align: left; }
+.ekskul-card-mark { align-items: center; background: var(--blue-soft); border: 1px solid rgb(198 160 75 / 45%); border-radius: 8px; color: var(--blue); display: inline-flex; flex: 0 0 38px; height: 38px; justify-content: center; }
+.ekskul-card-copy { display: grid; gap: 5px; min-width: 0; }
+.ekskul-card-copy strong { color: var(--navy); font-family: "Manrope", sans-serif; font-size: 14px; }
+.ekskul-card-copy small { color: #738096; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.ekskul-card-actions { border-top: 1px solid #edf0f4; display: flex; gap: 8px; justify-content: flex-end; padding: 8px 12px; }
+.ekskul-card-actions button, .ekskul-member-row > button { background: #fff; border: 1px solid #d4dce8; border-radius: 5px; color: #51637a; font-size: 10px; font-weight: 700; min-height: 30px; padding: 5px 9px; }
+.ekskul-card-actions button:last-child, .ekskul-member-row > button { color: #9a4b45; }
+.ekskul-member-panel { background: #fff; border: 1px solid #dce4ed; border-radius: 8px; margin-top: 18px; padding: 16px; }
+.ekskul-member-panel[hidden] { display: none; }
+.ekskul-member-heading { align-items: flex-start; border-bottom: 1px solid #e6ebf1; display: flex; gap: 12px; justify-content: space-between; padding-bottom: 12px; }
+.ekskul-member-heading h2 { color: var(--navy); font-family: "Manrope", sans-serif; font-size: 18px; margin: 0 0 4px; }
+.ekskul-member-heading p:not(.page-eyebrow) { color: #738096; font-size: 11px; margin: 0; }
+.ekskul-member-heading .page-eyebrow { margin: 0 0 4px; }
+.ekskul-member-list { display: grid; }
+.ekskul-member-row { align-items: center; border-bottom: 1px solid #edf0f4; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(56px, .35fr) auto; padding: 10px 2px; }
+.ekskul-member-row > span:first-child { display: grid; gap: 3px; min-width: 0; }
+.ekskul-member-row strong, .ekskul-candidate strong { color: var(--ink); font-size: 11px; }
+.ekskul-member-row small, .ekskul-candidate small { color: #7a8798; font-size: 9px; }
+.ekskul-member-row > span:nth-child(2) { color: #65758a; font-size: 10px; }
+.ekskul-member-filters { align-items: end; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(140px, .4fr); margin: 12px 0; }
+.ekskul-member-candidates { border: 1px solid #e1e7ef; border-radius: 6px; max-height: 300px; overflow-y: auto; }
+.ekskul-candidate { align-items: center; border-bottom: 1px solid #edf0f4; display: flex; gap: 10px; min-height: 48px; padding: 8px 11px; }
+.ekskul-candidate:last-child { border-bottom: 0; }
+.ekskul-candidate input { accent-color: var(--blue); flex: 0 0 16px; height: 16px; width: 16px; }
+.ekskul-candidate > span { display: grid; gap: 3px; }
+.ekskul-member-editor > button { margin-top: 10px; }
+.ekskul-controls { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.ekskul-session-info { background: #eef4fb; border-left: 3px solid var(--blue); border-radius: 4px; color: var(--navy); font-size: 11px; margin: 12px 0; padding: 10px 12px; }
+.ekskul-attendance-list { display: grid; gap: 8px; margin-top: 12px; }
+.ekskul-attendance-row { align-items: center; background: #fff; border: 1px solid #dce4ed; border-radius: 7px; display: grid; gap: 10px; grid-template-columns: 28px minmax(0, 1fr); padding: 11px; }
+.ekskul-attendance-number { align-items: center; background: #f2f5f9; border-radius: 50%; color: #697991; display: inline-flex; font-size: 10px; height: 26px; justify-content: center; width: 26px; }
+.ekskul-attendance-person { display: grid; gap: 4px; min-width: 0; }
+.ekskul-attendance-person strong { color: var(--ink); font-size: 12px; }
+.ekskul-attendance-person small { color: #7a8798; font-size: 9px; }
+.ekskul-status-options { display: grid; gap: 5px; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ekskul-status-button { background: #fff; border: 1px solid #dce4ed; border-radius: 5px; color: #65758a; font-size: 11px; font-weight: 800; min-height: 36px; }
+.ekskul-status--h.is-selected { background: #e4f2e8; border-color: #69a276; color: #32764b; }
+.ekskul-status--s.is-selected { background: #e8eef8; border-color: #5d83bd; color: #315f9a; }
+.ekskul-status--i.is-selected { background: #fff3d8; border-color: #d0aa55; color: #886921; }
+.ekskul-status--a.is-selected { background: #fae7e5; border-color: #d36b63; color: #9e4038; }
+.ekskul-attendance-actions, .ekskul-recap-actions { background: rgb(255 255 255 / 97%); border-top: 1px solid #dce4ed; bottom: 0; display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin-top: 14px; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); position: sticky; z-index: 5; }
+.ekskul-attendance-actions button, .ekskul-recap-actions button { width: 100%; }
+.ekskul-delete-button { color: #9a4b45; grid-column: 1 / -1; }
+.ekskul-recap-table-wrap { margin-top: 12px; }
+.ekskul-recap-table { min-width: 820px; }
+.ekskul-recap-table th:nth-child(n+5), .ekskul-recap-table td:nth-child(n+5) { text-align: center; }
+.ekskul-print-meta { display: grid; gap: 5px 24px; grid-template-columns: 1fr 1fr; margin: 10px 0 12px; }
 .settings-promotion-filters { align-items: end; display: grid; gap: 10px; grid-template-columns: minmax(0, 1.5fr) minmax(150px, .8fr); margin: 12px 0; }
 .settings-promotion-filters label { color: #66768a; display: grid; font-size: 10px; font-weight: 700; gap: 5px; }
 .settings-promotion-filters input, .settings-promotion-filters select { background: #fff; border: 1px solid #d5deea; border-radius: 5px; color: var(--ink); min-height: 36px; min-width: 0; padding: 7px 9px; width: 100%; }
@@ -430,6 +488,14 @@ button { cursor: pointer; }
   .login-layout { display: grid; grid-template-columns: minmax(360px, .92fr) 1.08fr; }
   .master-page-header { align-items: flex-end; flex-direction: row; justify-content: space-between; }
   .settings-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ekskul-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ekskul-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ekskul-recap-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ekskul-attendance-row { grid-template-columns: 28px minmax(0, 1fr) minmax(190px, .65fr); }
+  .ekskul-status-options { grid-column: auto; }
+  .ekskul-attendance-actions, .ekskul-recap-actions { display: flex; justify-content: flex-end; padding: 12px; }
+  .ekskul-attendance-actions button, .ekskul-recap-actions button { width: auto; }
+  .ekskul-delete-button { grid-column: auto; }
   .settings-logo-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-heading { align-items: flex-end; flex-direction: row; justify-content: space-between; }
   .dashboard-academic { width: auto; }
@@ -477,21 +543,21 @@ button { cursor: pointer; }
 @media print {
   @page { margin: 12mm; }
   body * { visibility: hidden !important; }
-  .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area * { visibility: visible !important; }
-  .siswa-print-area, .rekap-print-area { display: block !important; left: 0; position: absolute; top: 0; width: 100%; color: #111827; font-family: Arial, sans-serif; }
-  .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead { align-items: center; border-bottom: 3px double #0F2942; display: grid; grid-template-columns: 58px 1fr; gap: 14px; justify-items: center; margin: 0 0 12px; padding: 0 0 10px; text-align: center; }
-  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img { background: transparent; border: 0; height: 58px; object-fit: contain; outline: 0; width: 58px; }
-  .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p { margin: 2px 0; }
-  .siswa-print-area h1, .rekap-print-area h1 { color: #1E3A5F; font-size: 14pt; }
-  .siswa-print-area h2, .rekap-print-area h2 { font-size: 12pt; }
-  .siswa-print-area .print-letterhead p, .rekap-print-area .print-letterhead p { font-size: 10pt; }
-  .siswa-print-meta, .rekap-print-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 24px; margin: 10px 0 12px; font-size: 9pt; }
-  .siswa-print-area table, .rekap-print-area table { border-collapse: collapse; font-size: 9pt; width: 100%; }
-  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td { border: 1px solid #334155; padding: 4px 5px; text-align: left; }
-  .siswa-print-area th, .rekap-print-area th { background: #1E3A5F !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even) { background: #EEF3FA !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .siswa-print-area thead, .rekap-print-area thead { display: table-header-group; }
-  .siswa-print-area tr, .rekap-print-area tr { break-inside: avoid; }
+  .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area *, .ekskul-print-area, .ekskul-print-area * { visibility: visible !important; }
+  .siswa-print-area, .rekap-print-area, .ekskul-print-area { display: block !important; left: 0; position: absolute; top: 0; width: 100%; color: #111827; font-family: Arial, sans-serif; }
+  .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead, .ekskul-print-area .print-letterhead { align-items: center; border-bottom: 3px double #0F2942; display: grid; grid-template-columns: 58px 1fr; gap: 14px; justify-items: center; margin: 0 0 12px; padding: 0 0 10px; text-align: center; }
+  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img, .ekskul-print-area .print-letterhead img { background: transparent; border: 0; height: 58px; object-fit: contain; outline: 0; width: 58px; }
+  .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p, .ekskul-print-area h1, .ekskul-print-area h2, .ekskul-print-area p { margin: 2px 0; }
+  .siswa-print-area h1, .rekap-print-area h1, .ekskul-print-area h1 { color: #1E3A5F; font-size: 14pt; }
+  .siswa-print-area h2, .rekap-print-area h2, .ekskul-print-area h2 { font-size: 12pt; }
+  .siswa-print-area .print-letterhead p, .rekap-print-area .print-letterhead p, .ekskul-print-area .print-letterhead p { font-size: 10pt; }
+  .siswa-print-meta, .rekap-print-meta, .ekskul-print-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 24px; margin: 10px 0 12px; font-size: 9pt; }
+  .siswa-print-area table, .rekap-print-area table, .ekskul-print-area table { border-collapse: collapse; font-size: 9pt; width: 100%; }
+  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td, .ekskul-print-area th, .ekskul-print-area td { border: 1px solid #334155; padding: 4px 5px; text-align: left; }
+  .siswa-print-area th, .rekap-print-area th, .ekskul-print-area th { background: #1E3A5F !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even), .ekskul-print-area tbody tr:nth-child(even) { background: #EEF3FA !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area thead, .rekap-print-area thead, .ekskul-print-area thead { display: table-header-group; }
+  .siswa-print-area tr, .rekap-print-area tr, .ekskul-print-area tr { break-inside: avoid; }
 }
 
 @media (prefers-reduced-motion: reduce) {

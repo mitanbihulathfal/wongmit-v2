@@ -78,6 +78,36 @@ Dokumen record `records/{studentId}`:
 
 ID sesi harus deterministik atau memuat ID sumber yang tervalidasi agar impor ulang tidak menggandakan absensi. Jika laporan membutuhkan pembacaan lintas subkoleksi dalam skala besar, pertimbangkan koleksi `attendanceRecords` teratas atau ringkasan teragregasi setelah query nyata diukur; jangan menambah salinan tanpa kebutuhan teruji.
 
+### `extracurriculars/{extracurricularId}`
+
+Dokumen master kegiatan ekstrakurikuler, terpisah dari jadwal dan absensi KBM.
+
+| Field | Tipe | Keterangan |
+| --- | --- | --- |
+| `name`, `description` | string | Nama dan deskripsi kegiatan. |
+| `coachUid`, `coachName` | string | Auth UID pembina dan nama tampilan yang disimpan untuk histori. |
+| `memberIds` | array<string> | ID dokumen siswa aktif yang menjadi anggota. |
+| `isActive` | boolean | Status kegiatan; penghapusan dari UI menonaktifkan master agar riwayat tidak hilang. |
+| `createdByUid`, `createdByName` | string | Pembuat dokumen. |
+| `createdAt`, `updatedAt` | Timestamp | Metadata perubahan. |
+
+Admin dapat menetapkan pembina. Guru hanya membuat kegiatan dengan dirinya sebagai pembina; pembina atau admin dapat mengelola anggota dan master.
+
+### `extracurricularAttendance/{sessionId}`
+
+Satu dokumen per kegiatan dan tanggal (`YYYY-MM-DD__{extracurricularId}`). Data ini tidak menggunakan koleksi `attendance` KBM.
+
+| Field | Tipe | Keterangan |
+| --- | --- | --- |
+| `extracurricularId`, `extracurricularName` | string | Referensi kegiatan dan nama saat sesi disimpan. |
+| `date` | string | Tanggal sesi `YYYY-MM-DD`. |
+| `records` | map | Peta `{ studentId: 'H'|'S'|'I'|'A' }`. |
+| `notes` | string | Catatan umum sesi. |
+| `submittedByUid`, `submittedByName` | string | UID dan nama penginput untuk histori. |
+| `createdAt`, `updatedAt` | Timestamp | Metadata sesi. |
+
+Pembina kegiatan atau admin dapat mencatat, merevisi, dan menghapus sesi. Semua pengguna aktif dapat membaca untuk kebutuhan pemantauan dan rekap.
+
 ### `activityLogs/{logId}`
 
 Log arsip dengan `actorUid`, `action`, `entityType`, `entityId`, `createdAt`, dan `legacy`. Log browser tidak dapat dianggap bukti audit tepercaya karena klien dapat dimodifikasi. Aturan awal membatasi akses; produksi memerlukan penulisan dari backend tepercaya untuk audit yang otoritatif.
@@ -91,7 +121,7 @@ Koleksi berikut hanya reservasi desain; belum termasuk kontrak data aktif:
 - `digitalLibrary/{bookId}`: metadata buku, kategori/mapel, URL atau ID Google Drive, dan status publikasi; PDF tetap di Drive.
 - `homework/{homeworkId}` dan `reminders/{reminderId}`: PR, relasi kelas/mapel/jadwal, tenggat, status, dan jadwal pengingat. Mekanisme notifikasi belum ditentukan.
 
-Koleksi ekstensi tetap tertutup oleh default-deny rules sampai aturan akses dan validasi domainnya ditinjau.
+Koleksi ekstensi lain tetap tertutup oleh default-deny rules sampai aturan akses dan validasi domainnya ditinjau. `extracurriculars` dan `extracurricularAttendance` memiliki aturan akses khusus seperti dijelaskan di atas.
 
 ## Query dan Indeks
 
@@ -100,6 +130,7 @@ Rancangan query utama:
 - Daftar siswa: `students` filter `classId` + `academicYear`, urut nama, pagination.
 - Jadwal guru: `teachingAssignments` filter `teacherId` + `academicYear` (opsional hari/status).
 - Absensi per kelas/periode: `attendance` filter `classId` + `date` rentang, lalu baca records yang diperlukan.
+- Rekap ekstrakurikuler: `extracurricularAttendance` filter `date` rentang, lalu saring `extracurricularId`; data status anggota tersimpan di map `records`.
 - Pustaka dan PR: tentukan query berdasarkan kelas/mapel/status/tanggal saat modul dirancang.
 
 Indeks komposit dibuat hanya berdasarkan query yang benar-benar digunakan dan pesan kebutuhan indeks Firebase. Hindari `get()` berulang untuk setiap item dalam daftar; ambil data yang dibutuhkan secara batch/query, dan cache hanya di memori selama sesi bila aman.

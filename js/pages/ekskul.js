@@ -1,0 +1,835 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { db } from "../firebase-init.js";
+
+const STATUS_OPTIONS = [
+  { code: "H", label: "Hadir" },
+  { code: "S", label: "Sakit" },
+  { code: "I", label: "Izin" },
+  { code: "A", label: "Alpa" }
+];
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+function localDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function dateTimeLabel(value) {
+  const date = value?.toDate instanceof Function ? value.toDate() : value instanceof Date ? value : value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(date) + " WIB"
+    : "waktu tidak tersedia";
+}
+
+function dateLabel(value) {
+  if (!value) return "-";
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+}
+
+function monthRange(value) {
+  if (!/^\d{4}-\d{2}$/.test(value)) return null;
+  const [year, month] = value.split("-").map(Number);
+  const lastDay = new Date(year, month, 0).getDate();
+  return { start: `${value}-01`, end: `${value}-${String(lastDay).padStart(2, "0")}` };
+}
+
+function semesterForRange(start, end) {
+  if (!start || !end) return "-";
+  const semesterIndex = (value) => Number(value.slice(0, 4)) * 2 + (Number(value.slice(5, 7)) >= 7 ? 1 : 0);
+  if (semesterIndex(start) !== semesterIndex(end)) return "Lintas Semester";
+  return Number(start.slice(5, 7)) >= 7 ? "Semester Ganjil" : "Semester Genap";
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function imageBytes(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return btoa(binary);
+}
+
+async function getLocalLogoBase64() {
+  try {
+    const response = await fetch(new URL("./assets/logo-mita.png", document.baseURI));
+    if (!response.ok) return null;
+    return { base64: imageBytes(await response.arrayBuffer()), extension: "png" };
+  } catch {
+    return null;
+  }
+}
+
+export function renderEkskul(profile) {
+  const role = String(profile.role || "").toLowerCase();
+  const canEdit = role === "admin" || role.includes("guru") || role === "wali kelas" || role === "kepala sekolah";
+  return `
+    <section id="ekskulPage" class="ekskul-page" aria-labelledby="ekskulTitle">
+      <div class="master-page-header"><div><p class="page-eyebrow">KEGIATAN SISWA</p><h1 id="ekskulTitle" class="page-title">Ekstrakurikuler</h1><p class="page-description">Kelola pembina, anggota, absensi, dan rekap kegiatan ekstrakurikuler.</p></div><button id="ekskulAddButton" class="master-primary-button" type="button" ${canEdit ? "" : "hidden"}>+ Tambah Ekskul</button></div>
+      <div class="ekskul-tabs" role="tablist" aria-label="Menu Ekstrakurikuler">
+        <button type="button" role="tab" id="ekskulTabList" aria-controls="ekskulPanelList" aria-selected="true" data-ekskul-tab="list">Daftar Ekskul &amp; Anggota</button>
+        <button type="button" role="tab" id="ekskulTabAttendance" aria-controls="ekskulPanelAttendance" aria-selected="false" data-ekskul-tab="attendance">Absensi Ekskul</button>
+        <button type="button" role="tab" id="ekskulTabRecap" aria-controls="ekskulPanelRecap" aria-selected="false" data-ekskul-tab="recap">Rekap Ekskul</button>
+      </div>
+      <p id="ekskulStatus" class="master-status" role="status" aria-live="polite"></p>
+
+      <section id="ekskulPanelList" class="ekskul-tab-panel" role="tabpanel" aria-labelledby="ekskulTabList">
+        <div id="ekskulCards" class="ekskul-cards"><p class="master-empty">Memuat ekstrakurikuler...</p></div>
+        <section id="ekskulMemberPanel" class="ekskul-member-panel" hidden></section>
+      </section>
+
+      <section id="ekskulPanelAttendance" class="ekskul-tab-panel" role="tabpanel" aria-labelledby="ekskulTabAttendance" hidden>
+        <div class="ekskul-controls">
+          <label class="master-field"><span>Ekstrakurikuler</span><select id="ekskulAttendanceSelect"><option value="">Pilih ekskul</option></select></label>
+          <label class="master-field"><span>Tanggal</span><input id="ekskulAttendanceDate" type="date"></label>
+        </div>
+        <p id="ekskulSessionInfo" class="ekskul-session-info" hidden></p>
+        <div id="ekskulAttendanceList" class="ekskul-attendance-list"><p class="master-empty">Pilih ekskul dan tanggal.</p></div>
+        <div class="ekskul-attendance-actions"><button id="ekskulPresentAll" class="master-secondary-button" type="button" disabled>Hadir Semua</button><button id="ekskulSaveAttendance" class="master-primary-button" type="button" disabled>Simpan Absen</button><button id="ekskulDeleteAttendance" class="master-secondary-button ekskul-delete-button" type="button" hidden>Hapus Sesi</button></div>
+      </section>
+
+      <section id="ekskulPanelRecap" class="ekskul-tab-panel" role="tabpanel" aria-labelledby="ekskulTabRecap" hidden>
+        <div class="ekskul-controls ekskul-recap-controls">
+          <label class="master-field"><span>Ekstrakurikuler</span><select id="ekskulRecapSelect"><option value="">Pilih ekskul</option></select></label>
+          <label class="master-field"><span>Periode</span><select id="ekskulPeriodMode"><option value="month">Bulan</option><option value="range">Rentang Tanggal</option></select></label>
+          <label id="ekskulMonthField" class="master-field"><span>Bulan</span><input id="ekskulMonth" type="month"></label>
+          <label id="ekskulStartField" class="master-field" hidden><span>Tanggal Mulai</span><input id="ekskulStart" type="date"></label>
+          <label id="ekskulEndField" class="master-field" hidden><span>Tanggal Akhir</span><input id="ekskulEnd" type="date"></label>
+        </div>
+        <div class="ekskul-recap-actions"><button id="ekskulLoadRecap" class="master-primary-button" type="button">Tampilkan Rekap</button><button id="ekskulExportExcel" class="master-secondary-button" type="button" disabled>Export Excel (.xlsx)</button><button id="ekskulExportPdf" class="master-secondary-button" type="button" disabled>Export PDF</button></div>
+        <p id="ekskulRecapStatus" class="master-status" role="status" aria-live="polite"></p>
+        <div class="master-table-wrap ekskul-recap-table-wrap"><table class="master-table ekskul-recap-table"><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>H</th><th>S</th><th>I</th><th>A</th><th>Kehadiran</th></tr></thead><tbody id="ekskulRecapBody"><tr><td colspan="9" class="master-empty">Pilih ekskul dan periode lalu tampilkan rekap.</td></tr></tbody></table></div>
+      </section>
+      <dialog id="ekskulDialog" class="master-dialog">
+        <form id="ekskulForm" class="master-dialog-form">
+          <header class="master-dialog-header"><div><p class="page-eyebrow">DATA EKSTRAKURIKULER</p><h2 id="ekskulDialogTitle">Tambah Ekskul</h2></div><button type="button" id="ekskulDialogClose" class="master-icon-button" aria-label="Tutup">×</button></header>
+          <div class="master-dialog-body"><label class="master-field"><span>Nama Ekskul</span><input id="ekskulName" maxlength="100" required placeholder="Contoh: Pramuka"></label><label class="master-field"><span>Deskripsi</span><textarea id="ekskulDescription" rows="3" maxlength="500"></textarea></label><label id="ekskulCoachField" class="master-field"><span>Pembina</span><select id="ekskulCoach"></select></label><p id="ekskulFormStatus" class="master-status" role="status" aria-live="polite"></p></div>
+          <footer class="master-dialog-footer"><button type="button" id="ekskulCancel" class="master-secondary-button">Batal</button><button id="ekskulSave" class="master-primary-button" type="submit">Simpan Ekskul</button></footer>
+        </form>
+      </dialog>
+    </section>
+    <div id="ekskulPrintArea" class="ekskul-print-area" aria-hidden="true"></div>`;
+}
+
+export function initEkskul(profile) {
+  const root = document.querySelector("#ekskulPage");
+  if (!root) return;
+  const isAdmin = profile.role === "admin";
+  const statusLabel = root.querySelector("#ekskulStatus");
+  const cardsElement = root.querySelector("#ekskulCards");
+  const memberPanel = root.querySelector("#ekskulMemberPanel");
+  const dialog = root.querySelector("#ekskulDialog");
+  const form = root.querySelector("#ekskulForm");
+  const nameInput = root.querySelector("#ekskulName");
+  const descriptionInput = root.querySelector("#ekskulDescription");
+  const coachSelect = root.querySelector("#ekskulCoach");
+  const coachField = root.querySelector("#ekskulCoachField");
+  const attendanceSelect = root.querySelector("#ekskulAttendanceSelect");
+  const attendanceDate = root.querySelector("#ekskulAttendanceDate");
+  const attendanceList = root.querySelector("#ekskulAttendanceList");
+  const attendanceInfo = root.querySelector("#ekskulSessionInfo");
+  const presentAllButton = root.querySelector("#ekskulPresentAll");
+  const saveAttendanceButton = root.querySelector("#ekskulSaveAttendance");
+  const deleteAttendanceButton = root.querySelector("#ekskulDeleteAttendance");
+  const recapSelect = root.querySelector("#ekskulRecapSelect");
+  const periodMode = root.querySelector("#ekskulPeriodMode");
+  const monthInput = root.querySelector("#ekskulMonth");
+  const startInput = root.querySelector("#ekskulStart");
+  const endInput = root.querySelector("#ekskulEnd");
+  const monthField = root.querySelector("#ekskulMonthField");
+  const startField = root.querySelector("#ekskulStartField");
+  const endField = root.querySelector("#ekskulEndField");
+  const recapBody = root.querySelector("#ekskulRecapBody");
+  const recapStatus = root.querySelector("#ekskulRecapStatus");
+  const exportExcelButton = root.querySelector("#ekskulExportExcel");
+  const exportPdfButton = root.querySelector("#ekskulExportPdf");
+  const printArea = document.querySelector("#ekskulPrintArea");
+  let extracurriculars = [];
+  let students = [];
+  let classes = [];
+  let coaches = [];
+  let coachNames = new Map();
+  let selectedExtracurricularId = "";
+  let editingExtracurricularId = "";
+  let memberEditOpen = false;
+  let memberDraft = new Set();
+  let attendanceRecords = new Map();
+  let existingSession = null;
+  let recapRows = [];
+  let recapRange = null;
+  let academicYear = "";
+  let schoolName = "MIS Tanbihul Athfal";
+  let activeTab = "list";
+
+  function setStatus(message, error = false) {
+    statusLabel.textContent = message;
+    statusLabel.classList.toggle("is-error", error);
+  }
+
+  function setRecapStatus(message, error = false) {
+    recapStatus.textContent = message;
+    recapStatus.classList.toggle("is-error", error);
+  }
+
+  function canManage(item) {
+    return isAdmin || item?.coachUid === profile.uid || item?.createdByUid === profile.uid;
+  }
+
+  function currentActivity() {
+    return extracurriculars.find((item) => item.id === selectedExtracurricularId) || null;
+  }
+
+  function coachNameFor(uid, fallback = "") {
+    return coachNames.get(uid) || fallback || "Pembina belum ditentukan";
+  }
+
+  function sortedStudents() {
+    return [...students].sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+  }
+
+  function fillActivitySelects() {
+    const sorted = [...extracurriculars].sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+    const active = sorted.filter((item) => item.isActive);
+    const previousAttendance = attendanceSelect.value;
+    const previousRecap = recapSelect.value;
+    const options = `<option value="">Pilih ekskul</option>${sorted.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.isActive ? "" : " (Arsip)"}</option>`).join("")}`;
+    attendanceSelect.innerHTML = `<option value="">Pilih ekskul</option>${active.filter(canManage).map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}`;
+    recapSelect.innerHTML = options;
+    attendanceSelect.value = active.some((item) => item.id === previousAttendance && canManage(item)) ? previousAttendance : "";
+    recapSelect.value = sorted.some((item) => item.id === previousRecap) ? previousRecap : "";
+  }
+
+  function renderActivities() {
+    const active = extracurriculars.filter((item) => item.isActive).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+    if (!active.length) {
+      cardsElement.innerHTML = '<p class="master-empty">Belum ada ekstrakurikuler. Tambahkan kegiatan pertama.</p>';
+      memberPanel.hidden = true;
+      return;
+    }
+    cardsElement.innerHTML = active.map((item) => `<article class="ekskul-card ${item.id === selectedExtracurricularId ? "is-selected" : ""}"><button class="ekskul-card-main" type="button" data-ekskul-select="${escapeHtml(item.id)}"><span class="ekskul-card-mark" aria-hidden="true">✦</span><span class="ekskul-card-copy"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.description || "Kegiatan ekstrakurikuler")}</small><small>Pembina: ${escapeHtml(coachNameFor(item.coachUid, item.coachName))} · ${item.memberIds.length} anggota</small></span></button><div class="ekskul-card-actions">${canManage(item) ? `<button type="button" data-ekskul-edit="${escapeHtml(item.id)}">Edit</button><button type="button" data-ekskul-delete="${escapeHtml(item.id)}">Hapus</button>` : '<span class="master-count">Lihat</span>'}</div></article>`).join("");
+    if (selectedExtracurricularId && active.some((item) => item.id === selectedExtracurricularId)) renderMemberPanel();
+    else memberPanel.hidden = true;
+  }
+
+  function renderMemberPanel() {
+    const activity = currentActivity();
+    if (!activity) {
+      memberPanel.hidden = true;
+      return;
+    }
+    const managed = canManage(activity);
+    const memberIds = new Set(activity.memberIds);
+    const members = sortedStudents().filter((student) => memberIds.has(student.id));
+    const classOptions = [...classes].sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
+    memberPanel.hidden = false;
+    memberPanel.innerHTML = `<div class="ekskul-member-heading"><div><p class="page-eyebrow">ANGGOTA KEGIATAN</p><h2>${escapeHtml(activity.name)}</h2><p>${escapeHtml(activity.description || "")}</p></div>${managed ? `<button class="master-secondary-button" type="button" data-ekskul-members-toggle>${memberEditOpen ? "Tutup Daftar Siswa" : "+ Tambah Anggota"}</button>` : ""}</div><div class="ekskul-member-list">${members.length ? members.map((student) => `<div class="ekskul-member-row"><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN tidak tersedia")}</small></span><span>${escapeHtml(student.className || "-")}</span>${managed ? `<button type="button" data-ekskul-remove-member="${escapeHtml(student.id)}" aria-label="Hapus ${escapeHtml(student.name)} dari anggota">Keluarkan</button>` : ""}</div>`).join("") : '<p class="master-empty">Belum ada anggota.</p>'}</div>${managed && memberEditOpen ? `<div class="ekskul-member-editor"><div class="ekskul-member-filters"><label class="master-search"><span class="sr-only">Cari nama atau NISN</span><input id="ekskulMemberSearch" type="search" placeholder="Cari nama atau NISN..."></label><label class="master-filter"><span>Kelas</span><select id="ekskulMemberClass"><option value="">Semua Kelas</option>${classOptions.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label></div><div id="ekskulMemberCandidates" class="ekskul-member-candidates"></div><button type="button" class="master-primary-button" data-ekskul-save-members>Simpan Anggota</button></div>` : ""}`;
+    renderMemberCandidates();
+  }
+
+  function renderMemberCandidates() {
+    const candidateList = root.querySelector("#ekskulMemberCandidates");
+    if (!candidateList || !memberEditOpen) return;
+    const search = root.querySelector("#ekskulMemberSearch").value.trim().toLocaleLowerCase("id");
+    const classId = root.querySelector("#ekskulMemberClass").value;
+    const activity = currentActivity();
+    const selected = memberDraft;
+    const filtered = sortedStudents().filter((student) => (!search || `${student.name} ${student.nisn}`.toLocaleLowerCase("id").includes(search)) && (!classId || student.classId === classId));
+    candidateList.innerHTML = filtered.length ? filtered.map((student) => `<label class="ekskul-candidate"><input type="checkbox" value="${escapeHtml(student.id)}" ${selected.has(student.id) ? "checked" : ""}><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · ${escapeHtml(student.className || "-")}</small></span></label>`).join("") : '<p class="master-empty">Tidak ada siswa yang cocok.</p>';
+  }
+
+  async function loadBaseData() {
+    setStatus("Memuat data ekstrakurikuler...");
+    try {
+      const requests = [
+        getDocs(collection(db, "extracurriculars")),
+        getDocs(collection(db, "students")),
+        getDocs(collection(db, "classes")),
+        getDocs(collection(db, "teachers")),
+        getDoc(doc(db, "settings", "academic")),
+        getDoc(doc(db, "settings", "school"))
+      ];
+      if (isAdmin) requests.push(getDocs(collection(db, "users")));
+      const results = await Promise.all(requests);
+      const [activitySnapshot, studentSnapshot, classSnapshot, teacherSnapshot, academicSnapshot, schoolSnapshot, userSnapshot] = results;
+      extracurriculars = activitySnapshot.docs.map((snapshot) => ({
+        id: snapshot.id,
+        name: snapshot.data().name || snapshot.id,
+        description: snapshot.data().description || "",
+        coachUid: snapshot.data().coachUid || "",
+        coachName: snapshot.data().coachName || "",
+        memberIds: Array.isArray(snapshot.data().memberIds) ? snapshot.data().memberIds : [],
+        isActive: snapshot.data().isActive !== false,
+        createdByUid: snapshot.data().createdByUid || "",
+        createdByName: snapshot.data().createdByName || "",
+        createdAt: snapshot.data().createdAt || null
+      }));
+      students = studentSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data(), name: snapshot.data().name || snapshot.id, nisn: snapshot.data().nisn || "", classId: snapshot.data().classId || "", className: snapshot.data().className || "", status: snapshot.data().status || "Aktif" })).filter((student) => student.status === "Aktif");
+      classes = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
+      coachNames = new Map();
+      coaches = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, uid: snapshot.data().uid || "", teacherId: snapshot.id, isActive: snapshot.data().status !== "Nonaktif" }));
+      teachersToMap(coaches, coachNames);
+      if (isAdmin && userSnapshot) {
+        userSnapshot.docs.forEach((snapshot) => {
+          const data = snapshot.data();
+          const role = String(data.role || "").toLowerCase();
+          if (data.isActive === true && (role.includes("guru") || role === "wali kelas" || role === "kepala sekolah")) {
+            const teacher = coaches.find((item) => item.id === data.teacherId || item.uid === snapshot.id);
+            const name = data.displayName || teacher?.name || snapshot.id;
+            coachNames.set(snapshot.id, name);
+            if (!coaches.some((item) => item.uid === snapshot.id)) coaches.push({ id: data.teacherId || snapshot.id, uid: snapshot.id, name, teacherId: data.teacherId || "", isActive: true });
+          }
+        });
+      }
+      if (profile.uid) coachNames.set(profile.uid, profile.displayName || coachNames.get(profile.uid) || profile.uid);
+      academicYear = academicSnapshot.exists() ? academicSnapshot.data().academicYear || "" : "";
+      schoolName = schoolSnapshot.exists() ? schoolSnapshot.data().name || schoolName : schoolName;
+      selectedExtracurricularId = extracurriculars.some((item) => item.id === selectedExtracurricularId && item.isActive) ? selectedExtracurricularId : "";
+      renderActivities();
+      fillActivitySelects();
+      if (attendanceSelect.value) await loadAttendanceSession();
+      setStatus("");
+    } catch (error) {
+      cardsElement.innerHTML = '<p class="master-empty">Data ekstrakurikuler gagal dimuat. Periksa koneksi dan akses Firestore.</p>';
+      setStatus(error.message || "Data ekstrakurikuler gagal dimuat.", true);
+      console.error(error);
+    }
+  }
+
+  function teachersToMap(items, map) {
+    items.forEach((teacher) => {
+      map.set(teacher.id, teacher.name);
+      if (teacher.uid) map.set(teacher.uid, teacher.name);
+    });
+  }
+
+  function openDialog(activity = null) {
+    editingExtracurricularId = activity?.id || "";
+    root.querySelector("#ekskulDialogTitle").textContent = activity ? "Edit Ekskul" : "Tambah Ekskul";
+    nameInput.value = activity?.name || "";
+    descriptionInput.value = activity?.description || "";
+    root.querySelector("#ekskulFormStatus").textContent = "";
+    coachField.hidden = !isAdmin;
+    if (isAdmin) {
+      const available = coaches.filter((coach) => coach.uid);
+      const currentUid = activity?.coachUid || "";
+      const options = available.map((coach) => `<option value="${escapeHtml(coach.uid)}">${escapeHtml(coach.name)}</option>`);
+      if (currentUid && !available.some((coach) => coach.uid === currentUid)) options.unshift(`<option value="${escapeHtml(currentUid)}">${escapeHtml(activity.coachName || currentUid)}</option>`);
+      if (!options.length) options.push(`<option value="${escapeHtml(profile.uid || "")}">${escapeHtml(profile.displayName || "Pembina")}</option>`);
+      coachSelect.innerHTML = options.join("");
+      coachSelect.value = currentUid || (available.some((coach) => coach.uid === profile.uid) ? profile.uid : available[0]?.uid) || profile.uid || "";
+    }
+    dialog.showModal();
+  }
+
+  async function saveExtracurricular(event) {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) return;
+    const existing = extracurriculars.find((item) => item.id === editingExtracurricularId);
+    if (existing && !canManage(existing)) return;
+    const coachUid = isAdmin ? coachSelect.value : profile.uid;
+    const coachName = isAdmin ? coachNameFor(coachUid, profile.displayName || "Pembina") : profile.displayName || "Pembina";
+    const payload = {
+      name,
+      description: descriptionInput.value.trim(),
+      coachUid,
+      coachName,
+      memberIds: existing?.memberIds || [],
+      isActive: true,
+      createdByUid: existing?.createdByUid || profile.uid || "",
+      createdByName: existing?.createdByName || profile.displayName || "",
+      createdAt: existing?.createdAt || serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+    const saveButton = root.querySelector("#ekskulSave");
+    saveButton.disabled = true;
+    saveButton.textContent = "Menyimpan...";
+    try {
+      if (existing) await setDoc(doc(db, "extracurriculars", existing.id), payload, { merge: true });
+      else {
+        const newRef = doc(collection(db, "extracurriculars"));
+        await setDoc(newRef, payload);
+        selectedExtracurricularId = newRef.id;
+      }
+      dialog.close();
+      await loadBaseData();
+      setStatus("Data ekstrakurikuler berhasil disimpan.");
+    } catch (error) {
+      root.querySelector("#ekskulFormStatus").textContent = error.message || "Data ekskul gagal disimpan.";
+      root.querySelector("#ekskulFormStatus").classList.add("is-error");
+      console.error(error);
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = "Simpan Ekskul";
+    }
+  }
+
+  async function deactivateExtracurricular(id) {
+    const activity = extracurriculars.find((item) => item.id === id);
+    if (!activity || !canManage(activity)) return;
+    if (!window.confirm(`Nonaktifkan ekskul “${activity.name}”? Riwayat absensi tetap disimpan.`)) return;
+    try {
+      await updateDoc(doc(db, "extracurriculars", id), { isActive: false, updatedAt: serverTimestamp() });
+      selectedExtracurricularId = "";
+      await loadBaseData();
+      setStatus("Ekskul berhasil dinonaktifkan. Riwayat absensi tetap tersimpan.");
+    } catch (error) {
+      setStatus(error.message || "Ekskul gagal dihapus.", true);
+      console.error(error);
+    }
+  }
+
+  async function saveMembers() {
+    const activity = currentActivity();
+    if (!activity || !canManage(activity)) return;
+    const memberIds = [...memberDraft];
+    try {
+      await updateDoc(doc(db, "extracurriculars", activity.id), { memberIds, updatedAt: serverTimestamp() });
+      extracurriculars = extracurriculars.map((item) => item.id === activity.id ? { ...item, memberIds } : item);
+      memberEditOpen = false;
+      renderActivities();
+      fillActivitySelects();
+      setStatus(`${memberIds.length} anggota berhasil disimpan.`);
+    } catch (error) {
+      setStatus(error.message || "Anggota gagal disimpan.", true);
+      console.error(error);
+    }
+  }
+
+  async function removeMember(studentId) {
+    const activity = currentActivity();
+    if (!activity || !canManage(activity)) return;
+    const memberIds = activity.memberIds.filter((id) => id !== studentId);
+    try {
+      await updateDoc(doc(db, "extracurriculars", activity.id), { memberIds, updatedAt: serverTimestamp() });
+      extracurriculars = extracurriculars.map((item) => item.id === activity.id ? { ...item, memberIds } : item);
+      renderActivities();
+      fillActivitySelects();
+      setStatus("Anggota berhasil dikeluarkan.");
+    } catch (error) {
+      setStatus(error.message || "Anggota gagal dikeluarkan.", true);
+    }
+  }
+
+  function attendanceId(extracurricularId, date) {
+    return `${date}__${extracurricularId}`;
+  }
+
+  function renderAttendance() {
+    const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
+    if (!activity) {
+      attendanceList.innerHTML = '<p class="master-empty">Pilih ekskul dan tanggal untuk memuat anggota.</p>';
+      attendanceInfo.hidden = true;
+      presentAllButton.disabled = true;
+      saveAttendanceButton.disabled = true;
+      deleteAttendanceButton.hidden = true;
+      return;
+    }
+    const members = sortedStudents().filter((student) => activity.memberIds.includes(student.id));
+    if (!members.length) {
+      attendanceList.innerHTML = '<p class="master-empty">Belum ada anggota pada ekskul ini.</p>';
+    } else {
+      attendanceList.innerHTML = members.map((student, index) => {
+        const code = attendanceRecords.get(student.id) || "";
+        return `<article class="ekskul-attendance-row" data-ekskul-student="${escapeHtml(student.id)}"><span class="ekskul-attendance-number">${index + 1}</span><span class="ekskul-attendance-person"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · ${escapeHtml(student.className || "-")}</small></span><span class="ekskul-status-options" role="group" aria-label="Status ${escapeHtml(student.name)}">${STATUS_OPTIONS.map((option) => `<button type="button" class="ekskul-status-button ekskul-status--${option.code.toLowerCase()} ${code === option.code ? "is-selected" : ""}" data-ekskul-status="${option.code}" data-student="${escapeHtml(student.id)}" aria-pressed="${code === option.code}">${option.code}</button>`).join("")}</span></article>`;
+      }).join("");
+    }
+    presentAllButton.disabled = Boolean(existingSession) && !attendanceEditMode;
+    saveAttendanceButton.disabled = members.length === 0;
+    saveAttendanceButton.textContent = existingSession && attendanceEditMode ? "Simpan Revisi Absen" : existingSession ? "Revisi Absen" : "Simpan Absen";
+    deleteAttendanceButton.hidden = !existingSession;
+    attendanceInfo.hidden = !existingSession;
+    if (existingSession) {
+      const by = displaySubmitter(existingSession);
+      attendanceInfo.textContent = `Sudah diabsen oleh: ${by} • ${dateTimeLabel(existingSession.updatedAt || existingSession.createdAt)}`;
+    }
+  }
+
+  let attendanceEditMode = false;
+
+  function displaySubmitter(session) {
+    const submittedName = String(session.submittedByName || "").trim();
+    const submittedUid = String(session.submittedByUid || "").trim();
+    if (submittedName && submittedName !== submittedUid && !/^[A-Za-z0-9_-]{16,}$/.test(submittedName)) return submittedName;
+    return coachNames.get(submittedUid)
+      || coachNames.get(String(session.teacherId || ""))
+      || coachNames.get(String(session.updatedBy || ""))
+      || "Nama penginput tidak tersedia";
+  }
+
+  async function loadAttendanceSession() {
+    const activityId = attendanceSelect.value;
+    const date = attendanceDate.value;
+    attendanceRecords = new Map();
+    existingSession = null;
+    attendanceEditMode = false;
+    if (!activityId || !date) return renderAttendance();
+    try {
+      const snapshot = await getDoc(doc(db, "extracurricularAttendance", attendanceId(activityId, date)));
+      if (snapshot.exists()) {
+        existingSession = snapshot.data();
+        const savedRecords = existingSession.records && typeof existingSession.records === "object" ? existingSession.records : {};
+        attendanceRecords = new Map(Object.entries(savedRecords).map(([studentId, status]) => [studentId, STATUS_OPTIONS.some((item) => item.code === status) ? status : ""]));
+      }
+      renderAttendance();
+    } catch (error) {
+      setStatus(error.message || "Sesi absensi ekskul gagal dimuat.", true);
+    }
+  }
+
+  async function saveAttendance() {
+    const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
+    const date = attendanceDate.value;
+    if (!activity || !date || !canManage(activity)) return setStatus("Pilih ekskul yang Anda bina dan tanggal absensi.", true);
+    const members = sortedStudents().filter((student) => activity.memberIds.includes(student.id));
+    if (!members.length) return setStatus("Ekskul ini belum memiliki anggota.", true);
+    const incomplete = members.find((student) => !attendanceRecords.get(student.id));
+    if (incomplete) return setStatus(`Pilih status kehadiran untuk ${incomplete.name}.`, true);
+    saveAttendanceButton.disabled = true;
+    saveAttendanceButton.textContent = "Menyimpan...";
+    try {
+      const id = attendanceId(activity.id, date);
+      const isExisting = Boolean(existingSession);
+      const records = Object.fromEntries(members.map((student) => [student.id, attendanceRecords.get(student.id)]));
+      const payload = {
+        extracurricularId: activity.id,
+        extracurricularName: activity.name,
+        date,
+        records,
+        notes: "",
+        submittedByUid: profile.uid || "",
+        submittedByName: profile.displayName || coachNameFor(profile.uid, "Pembina"),
+        createdAt: existingSession?.createdAt || serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, "extracurricularAttendance", id), payload, { merge: true });
+      attendanceEditMode = false;
+      await loadAttendanceSession();
+      setStatus(isExisting ? "Revisi absensi ekskul berhasil disimpan." : "Absensi ekskul berhasil disimpan.");
+    } catch (error) {
+      setStatus(error.message || "Absensi ekskul gagal disimpan.", true);
+      console.error(error);
+    } finally {
+      saveAttendanceButton.disabled = false;
+      renderAttendance();
+    }
+  }
+
+  async function deleteAttendance() {
+    const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
+    if (!activity || !existingSession || !canManage(activity)) return;
+    if (!window.confirm(`Hapus sesi absensi ${activity.name} tanggal ${dateLabel(attendanceDate.value)}?`)) return;
+    deleteAttendanceButton.disabled = true;
+    try {
+      await deleteDoc(doc(db, "extracurricularAttendance", attendanceId(activity.id, attendanceDate.value)));
+      await loadAttendanceSession();
+      setStatus("Sesi absensi ekskul berhasil dihapus.");
+    } catch (error) {
+      setStatus(error.message || "Sesi absensi ekskul gagal dihapus.", true);
+    } finally {
+      deleteAttendanceButton.disabled = false;
+    }
+  }
+
+  function setPeriodMode() {
+    const isMonth = periodMode.value === "month";
+    monthField.hidden = !isMonth;
+    startField.hidden = isMonth;
+    endField.hidden = isMonth;
+  }
+
+  function selectedRange() {
+    if (periodMode.value === "month") return monthRange(monthInput.value);
+    return startInput.value && endInput.value && startInput.value <= endInput.value
+      ? { start: startInput.value, end: endInput.value }
+      : null;
+  }
+
+  async function loadRecap() {
+    const activity = extracurriculars.find((item) => item.id === recapSelect.value);
+    const range = selectedRange();
+    if (!activity || !range) return setRecapStatus("Pilih ekskul dan periode yang valid.", true);
+    const button = root.querySelector("#ekskulLoadRecap");
+    button.disabled = true;
+    button.textContent = "Memuat...";
+    setRecapStatus("Menghitung rekap kehadiran...");
+    try {
+      const snapshots = await getDocs(query(collection(db, "extracurricularAttendance"), where("date", ">=", range.start), where("date", "<=", range.end)));
+      const sessions = snapshots.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })).filter((session) => session.extracurricularId === activity.id);
+      const totals = new Map(activity.memberIds.map((studentId) => [studentId, { H: 0, S: 0, I: 0, A: 0 }]));
+      sessions.forEach((session) => {
+        Object.entries(session.records || {}).forEach(([studentId, status]) => {
+          if (!totals.has(studentId)) totals.set(studentId, { H: 0, S: 0, I: 0, A: 0 });
+          if (Object.hasOwn(totals.get(studentId), status)) totals.get(studentId)[status] += 1;
+        });
+      });
+      const studentMap = new Map(students.map((student) => [student.id, student]));
+      recapRows = [...totals.entries()].map(([studentId, count]) => {
+        const student = studentMap.get(studentId) || { id: studentId, nisn: "", name: studentId, className: "-" };
+        const recorded = count.H + count.S + count.I + count.A;
+        return { id: studentId, nisn: student.nisn, name: student.name, className: student.className || "-", ...count, percentage: recorded ? Math.round(count.H / recorded * 1000) / 10 : 0 };
+      }).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+      recapRange = range;
+      recapBody.innerHTML = recapRows.length ? recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td><strong>${escapeHtml(row.name)}</strong></td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("") : '<tr><td colspan="9" class="master-empty">Tidak ada anggota pada ekskul ini.</td></tr>';
+      exportExcelButton.disabled = recapRows.length === 0;
+      exportPdfButton.disabled = recapRows.length === 0;
+      setRecapStatus(`Rekap ${activity.name}: ${sessions.length} sesi · ${dateLabel(range.start)} – ${dateLabel(range.end)}.`);
+    } catch (error) {
+      setRecapStatus(error.message || "Rekap ekskul gagal dimuat.", true);
+      console.error(error);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Tampilkan Rekap";
+    }
+  }
+
+  function exportMeta(activity) {
+    const exportedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
+    return {
+      activity,
+      coach: coachNameFor(activity.coachUid, activity.coachName),
+      period: recapRange ? `${dateLabel(recapRange.start)} – ${dateLabel(recapRange.end)}` : "-",
+      semester: semesterForRange(recapRange?.start, recapRange?.end),
+      exportedAt
+    };
+  }
+
+  async function exportExcel() {
+    const activity = extracurriculars.find((item) => item.id === recapSelect.value);
+    if (!activity || !recapRows.length || !window.ExcelJS) return setRecapStatus("ExcelJS belum tersedia atau data rekap kosong.", true);
+    exportExcelButton.disabled = true;
+    try {
+      const workbook = new window.ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet("Rekap Ekskul", { views: [{ showGridLines: false }] });
+      const headers = ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Kehadiran %"];
+      const meta = exportMeta(activity);
+      sheet.mergeCells("A1:B3");
+      sheet.mergeCells("C1:I1"); sheet.mergeCells("C2:I2"); sheet.mergeCells("C3:I3");
+      sheet.getCell("C1").value = "REKAP ABSENSI EKSTRAKURIKULER";
+      sheet.getCell("C2").value = schoolName.toLocaleUpperCase("id");
+      sheet.getCell("C3").value = `TAHUN AJARAN ${academicYear || "-"}`;
+      [14, 12, 10].forEach((size, index) => {
+        const cell = sheet.getCell(index + 1, 3);
+        cell.font = { name: "Calibri", size, bold: true, color: { argb: "FF0F2942" } };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        sheet.getRow(index + 1).height = 25;
+      });
+      const logo = await getLocalLogoBase64();
+      if (logo) {
+        const imageId = workbook.addImage({ base64: `data:image/png;base64,${logo.base64}`, extension: logo.extension });
+        sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
+      }
+      const metadata = [
+        ["Ekskul", meta.activity, "Tahun Ajaran", academicYear || "-"],
+        ["Pembina", meta.coach, "Semester", meta.semester],
+        ["Periode", meta.period, "Tanggal Export", meta.exportedAt]
+      ];
+      metadata.forEach((values, index) => {
+        const row = 5 + index;
+        sheet.mergeCells(`A${row}:B${row}`); sheet.mergeCells(`C${row}:D${row}`); sheet.mergeCells(`F${row}:I${row}`);
+        sheet.getCell(`A${row}`).value = values[0]; sheet.getCell(`A${row}`).font = { name: "Calibri", bold: true };
+        sheet.getCell(`C${row}`).value = `: ${values[1]}`;
+        sheet.getCell(`E${row}`).value = values[2]; sheet.getCell(`E${row}`).font = { name: "Calibri", bold: true };
+        sheet.getCell(`F${row}`).value = `: ${values[3]}`;
+        ["A", "C", "E", "F"].forEach((column) => { sheet.getCell(`${column}${row}`).alignment = { vertical: "middle", shrinkToFit: true }; });
+        sheet.getRow(row).height = 20;
+      });
+      headers.forEach((header, index) => {
+        const cell = sheet.getCell(8, index + 1);
+        cell.value = header;
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+        cell.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" } };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+      });
+      sheet.getRow(8).height = 22;
+      recapRows.forEach((row, index) => {
+        const values = [index + 1, row.nisn || "-", row.name, row.className, row.H, row.S, row.I, row.A, `${row.percentage}%`];
+        values.forEach((value, columnIndex) => {
+          const cell = sheet.getCell(index + 9, columnIndex + 1);
+          cell.value = value;
+          cell.font = { name: "Calibri", color: { argb: "FF0F2942" } };
+          cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 || columnIndex > 3 ? "center" : "left", shrinkToFit: true };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 ? "FFEEF3FA" : "FFFFFFFF" } };
+          cell.border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+          if (columnIndex === 1) cell.numFmt = "@";
+        });
+        sheet.getRow(index + 9).height = 18;
+      });
+      headers.forEach((_, index) => {
+        sheet.getCell(8, index + 1).border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+      });
+      const widths = [6, 18, 30, 16, 11, 11, 11, 11, 16];
+      sheet.columns.forEach((column, index) => { column.width = widths[index]; });
+      sheet.autoFilter = { from: { row: 8, column: 1 }, to: { row: 8, column: headers.length } };
+      sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      const exporterRow = 9 + recapRows.length + 2;
+      sheet.mergeCells(exporterRow, 1, exporterRow, headers.length);
+      sheet.getCell(exporterRow, 1).value = `Diekspor oleh : ${profile.displayName || "-"}`;
+      sheet.getCell(exporterRow, 1).font = { name: "Calibri" };
+      sheet.getCell(exporterRow, 1).alignment = { vertical: "middle", horizontal: "left" };
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `REKAP_EKSKUL_${localDateString()}.xlsx`);
+      setRecapStatus("Export Excel berhasil dibuat.");
+    } catch (error) {
+      setRecapStatus(error.message || "Export Excel gagal dibuat.", true);
+      console.error(error);
+    } finally {
+      exportExcelButton.disabled = false;
+    }
+  }
+
+  async function exportPdf() {
+    const activity = extracurriculars.find((item) => item.id === recapSelect.value);
+    if (!activity || !recapRows.length) return;
+    exportPdfButton.disabled = true;
+    try {
+      const meta = exportMeta(activity);
+      printArea.innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(new URL("./assets/logo-mita.png", document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName.toLocaleUpperCase("id"))}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header><div class="ekskul-print-meta"><span><strong>Ekskul:</strong> ${escapeHtml(activity.name)}</span><span><strong>Tahun Ajaran:</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Pembina:</strong> ${escapeHtml(meta.coach)}</span><span><strong>Semester:</strong> ${escapeHtml(meta.semester)}</span><span><strong>Periode:</strong> ${escapeHtml(meta.period)}</span><span><strong>Tanggal Export:</strong> ${escapeHtml(meta.exportedAt)}</span></div><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
+      const logo = printArea.querySelector("img");
+      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
+      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-wongmit.png", document.baseURI).href;
+      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
+      window.print();
+      setRecapStatus("PDF siap dicetak atau disimpan.");
+    } catch (error) {
+      setRecapStatus(error.message || "PDF gagal disiapkan.", true);
+      console.error(error);
+    } finally {
+      exportPdfButton.disabled = false;
+    }
+  }
+
+  function setTab(tab) {
+    activeTab = tab;
+    root.querySelectorAll("[data-ekskul-tab]").forEach((button) => {
+      const selected = button.dataset.ekskulTab === tab;
+      button.setAttribute("aria-selected", String(selected));
+      root.querySelector(`#ekskulPanel${button.dataset.ekskulTab[0].toUpperCase()}${button.dataset.ekskulTab.slice(1)}`).hidden = !selected;
+    });
+  }
+
+  root.addEventListener("click", async (event) => {
+    const tab = event.target.closest("[data-ekskul-tab]");
+    if (tab) return setTab(tab.dataset.ekskulTab);
+    const selectButton = event.target.closest("[data-ekskul-select]");
+    if (selectButton) {
+      selectedExtracurricularId = selectButton.dataset.ekskulSelect;
+      memberEditOpen = false;
+      renderActivities();
+      return;
+    }
+    const editButton = event.target.closest("[data-ekskul-edit]");
+    if (editButton) return openDialog(extracurriculars.find((item) => item.id === editButton.dataset.ekskulEdit));
+    const deleteButton = event.target.closest("[data-ekskul-delete]");
+    if (deleteButton) return deactivateExtracurricular(deleteButton.dataset.ekskulDelete);
+    if (event.target.closest("[data-ekskul-members-toggle]")) {
+      memberEditOpen = !memberEditOpen;
+      if (memberEditOpen) memberDraft = new Set(currentActivity()?.memberIds || []);
+      renderMemberPanel();
+      return;
+    }
+    if (event.target.closest("[data-ekskul-save-members]")) return saveMembers();
+    const remove = event.target.closest("[data-ekskul-remove-member]");
+    if (remove) return removeMember(remove.dataset.ekskulRemoveMember);
+    const status = event.target.closest("[data-ekskul-status]");
+    if (status) {
+      attendanceRecords.set(status.dataset.student, status.dataset.ekskulStatus);
+      attendanceList.querySelectorAll(`[data-student="${CSS.escape(status.dataset.student)}"]`).forEach((button) => {
+        const selected = button === status;
+        button.classList.toggle("is-selected", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      });
+      return;
+    }
+  });
+
+  root.addEventListener("input", (event) => {
+    if (event.target.id === "ekskulMemberSearch") renderMemberCandidates();
+    if (event.target.matches("#ekskulMemberCandidates input[type=checkbox]")) {
+      if (event.target.checked) memberDraft.add(event.target.value);
+      else memberDraft.delete(event.target.value);
+    }
+  });
+  root.addEventListener("change", (event) => {
+    if (event.target.id === "ekskulMemberClass") renderMemberCandidates();
+    if (event.target.matches("#ekskulMemberCandidates input[type=checkbox]")) {
+      if (event.target.checked) memberDraft.add(event.target.value);
+      else memberDraft.delete(event.target.value);
+    }
+  });
+  root.querySelector("#ekskulAddButton").addEventListener("click", () => openDialog());
+  root.querySelector("#ekskulDialogClose").addEventListener("click", () => dialog.close());
+  root.querySelector("#ekskulCancel").addEventListener("click", () => dialog.close());
+  form.addEventListener("submit", saveExtracurricular);
+  attendanceDate.value = localDateString();
+  monthInput.value = localDateString().slice(0, 7);
+  startInput.value = `${monthInput.value}-01`;
+  endInput.value = monthRange(monthInput.value).end;
+  attendanceSelect.addEventListener("change", () => {
+    attendanceEditMode = false;
+    loadAttendanceSession();
+  });
+  attendanceDate.addEventListener("change", loadAttendanceSession);
+  presentAllButton.addEventListener("click", () => {
+    const activity = extracurriculars.find((item) => item.id === attendanceSelect.value);
+    if (!activity) return;
+    activity.memberIds.forEach((id) => attendanceRecords.set(id, "H"));
+    renderAttendance();
+  });
+  saveAttendanceButton.addEventListener("click", () => {
+    if (existingSession && !attendanceEditMode) {
+      attendanceEditMode = true;
+      presentAllButton.disabled = false;
+      saveAttendanceButton.disabled = false;
+      renderAttendance();
+      return;
+    }
+    saveAttendance();
+  });
+  deleteAttendanceButton.addEventListener("click", deleteAttendance);
+  function invalidateRecap() {
+    recapRows = [];
+    exportExcelButton.disabled = true;
+    exportPdfButton.disabled = true;
+  }
+  recapSelect.addEventListener("change", invalidateRecap);
+  periodMode.addEventListener("change", () => { setPeriodMode(); invalidateRecap(); });
+  monthInput.addEventListener("change", () => {
+    const range = monthRange(monthInput.value);
+    if (range) { startInput.value = range.start; endInput.value = range.end; }
+    invalidateRecap();
+  });
+  startInput.addEventListener("change", invalidateRecap);
+  endInput.addEventListener("change", invalidateRecap);
+  root.querySelector("#ekskulLoadRecap").addEventListener("click", loadRecap);
+  exportExcelButton.addEventListener("click", exportExcel);
+  exportPdfButton.addEventListener("click", exportPdf);
+  setPeriodMode();
+  loadBaseData();
+}

@@ -40,6 +40,14 @@ service cloud.firestore {
       return isAdmin() || isGuru();
     }
 
+    function canManageExtracurricular(extracurricularId) {
+      return isAdmin()
+        || (isGuru()
+          && exists(/databases/$(database)/documents/extracurriculars/$(extracurricularId))
+          && (get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.coachUid == request.auth.uid
+            || get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.createdByUid == request.auth.uid));
+    }
+
     function validUserProfile() {
       return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah', 'Guru Ekskul', 'GuruEkskul']
         && request.resource.data.isActive is bool
@@ -97,6 +105,22 @@ service cloud.firestore {
         allow create, update: if canRecordAttendance();
         allow delete: if isAdmin();
       }
+    }
+
+    match /extracurriculars/{extracurricularId} {
+      allow read: if activeUser();
+      allow create: if isAdmin()
+        || (isGuru() && request.resource.data.coachUid == request.auth.uid);
+      allow update, delete: if isAdmin()
+        || (isGuru()
+          && (resource.data.coachUid == request.auth.uid
+            || resource.data.createdByUid == request.auth.uid));
+    }
+
+    match /extracurricularAttendance/{sessionId} {
+      allow read: if activeUser();
+      allow create, update: if canManageExtracurricular(request.resource.data.extracurricularId);
+      allow delete: if canManageExtracurricular(resource.data.extracurricularId);
     }
 
     match /activityLogs/{logId} {
