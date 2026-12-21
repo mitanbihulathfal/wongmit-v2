@@ -8,7 +8,8 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  where
+  where,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 
@@ -520,17 +521,26 @@ export function initEkskul(profile) {
     }
   }
 
-  async function deactivateExtracurricular(id) {
+  async function deleteExtracurricularPermanently(id) {
     const activity = extracurriculars.find((item) => item.id === id);
     if (!activity || !canManage(activity)) return;
-    if (!window.confirm(`Nonaktifkan ekskul “${activity.name}”? Riwayat absensi tetap disimpan.`)) return;
+    if (!window.confirm(`Hapus permanen ekskul “${activity.name}” beserta seluruh sesi absensinya? Tindakan ini tidak dapat dibatalkan.`)) return;
     try {
-      await updateDoc(doc(db, "extracurriculars", id), { isActive: false, updatedAt: serverTimestamp() });
+      const attendanceSnapshot = await getDocs(query(
+        collection(db, "extracurricularAttendance"),
+        where("extracurricularId", "==", id)
+      ));
+      for (let offset = 0; offset < attendanceSnapshot.docs.length; offset += 400) {
+        const batch = writeBatch(db);
+        attendanceSnapshot.docs.slice(offset, offset + 400).forEach((session) => batch.delete(session.ref));
+        await batch.commit();
+      }
+      await deleteDoc(doc(db, "extracurriculars", id));
       selectedExtracurricularId = "";
       await loadBaseData();
-      setStatus("Ekskul berhasil dinonaktifkan. Riwayat absensi tetap tersimpan.");
+      setStatus(`Ekskul “${activity.name}” dan ${attendanceSnapshot.docs.length} sesi absensi terkait berhasil dihapus permanen.`);
     } catch (error) {
-      setStatus(error.message || "Ekskul gagal dihapus.", true);
+      setStatus(error.message || "Ekskul atau sesi absensinya gagal dihapus.", true);
       console.error(error);
     }
   }
@@ -891,7 +901,7 @@ export function initEkskul(profile) {
     const editButton = event.target.closest("[data-ekskul-edit]");
     if (editButton) return openDialog(extracurriculars.find((item) => item.id === editButton.dataset.ekskulEdit));
     const deleteButton = event.target.closest("[data-ekskul-delete]");
-    if (deleteButton) return deactivateExtracurricular(deleteButton.dataset.ekskulDelete);
+    if (deleteButton) return deleteExtracurricularPermanently(deleteButton.dataset.ekskulDelete);
     if (event.target.closest("[data-ekskul-members-toggle]")) {
       memberEditOpen = !memberEditOpen;
       if (memberEditOpen) memberDraft = new Set(currentActivity()?.memberIds || []);
