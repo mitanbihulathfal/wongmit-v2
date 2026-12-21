@@ -263,14 +263,19 @@ export function initEkskul(profile) {
     if (!candidateList || !memberEditOpen) return;
     const selected = memberDraft;
     const filtered = filteredMemberCandidates();
-    candidateList.innerHTML = filtered.length ? filtered.map((student) => `<label class="ekskul-candidate"><input type="checkbox" value="${escapeHtml(student.id)}" ${selected.has(student.id) ? "checked" : ""}><span><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn ? `NISN ${student.nisn}` : "NISN -")} · Kelas ${escapeHtml(studentClassName(student))}</small></span></label>`).join("") : '<p class="master-empty">Tidak ada siswa yang cocok.</p>';
+    candidateList.innerHTML = filtered.length
+      ? `<table class="ekskul-candidate-table"><thead><tr><th scope="col">Checkbox</th><th scope="col">Nama Siswa</th><th scope="col">NISN</th><th scope="col">Kelas</th></tr></thead><tbody>${filtered.map((student) => `<tr><td class="ekskul-candidate-check"><input type="checkbox" value="${escapeHtml(student.id)}" aria-label="Pilih ${escapeHtml(student.name)}" ${selected.has(student.id) ? "checked" : ""}></td><td><strong>${escapeHtml(student.name)}</strong></td><td>${escapeHtml(student.nisn || "-")}</td><td>${escapeHtml(studentClassName(student))}</td></tr>`).join("")}</tbody></table>`
+      : '<p class="master-empty">Tidak ada siswa yang cocok.</p>';
     updateMemberSelectionSummary(filtered);
   }
 
   function filteredMemberCandidates() {
     const search = root.querySelector("#ekskulMemberSearch")?.value.trim().toLocaleLowerCase("id") || "";
     const classId = root.querySelector("#ekskulMemberClass")?.value || "";
-    return sortedStudents().filter((student) => (!search || `${student.name} ${student.nisn}`.toLocaleLowerCase("id").includes(search)) && (!classId || student.classId === classId));
+    return sortedStudents()
+      .filter((student) => (!search || `${student.name} ${student.nisn}`.toLocaleLowerCase("id").includes(search)) && (!classId || student.classId === classId))
+      .sort((a, b) => studentClassName(a).localeCompare(studentClassName(b), "id", { numeric: true, sensitivity: "base" })
+        || a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
   }
 
   function updateMemberSelectionSummary(visible = filteredMemberCandidates()) {

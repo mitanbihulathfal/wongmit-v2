@@ -334,11 +334,17 @@ button { cursor: pointer; }
 .ekskul-member-row small, .ekskul-candidate small { color: #7a8798; font-size: 9px; }
 .ekskul-member-row > span:nth-child(2) { color: #65758a; font-size: 10px; }
 .ekskul-member-filters { align-items: end; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(140px, .4fr); margin: 12px 0; }
-.ekskul-member-candidates { border: 1px solid #e1e7ef; border-radius: 6px; max-height: 300px; overflow-y: auto; }
-.ekskul-candidate { align-items: center; border-bottom: 1px solid #edf0f4; display: flex; gap: 10px; min-height: 48px; padding: 8px 11px; }
-.ekskul-candidate:last-child { border-bottom: 0; }
-.ekskul-candidate input { accent-color: var(--blue); flex: 0 0 16px; height: 16px; width: 16px; }
-.ekskul-candidate > span { display: grid; gap: 3px; }
+.ekskul-member-candidates { border: 1px solid #e1e7ef; border-radius: 6px; max-height: 320px; overflow: auto; }
+.ekskul-candidate-table { border-collapse: separate; border-spacing: 0; min-width: 570px; width: 100%; }
+.ekskul-candidate-table th { background: #1e3a5f; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .03em; padding: 9px 11px; position: sticky; text-align: left; text-transform: uppercase; top: 0; white-space: nowrap; z-index: 2; }
+.ekskul-candidate-table td { background: #fff; border-bottom: 1px solid #edf0f4; color: #59697d; font-size: 11px; padding: 8px 11px; vertical-align: middle; }
+.ekskul-candidate-table tbody tr:nth-child(even) td { background: #f8fafc; }
+.ekskul-candidate-table tbody tr:hover td { background: #eef4fb; }
+.ekskul-candidate-table th:first-child, .ekskul-candidate-check { text-align: center !important; width: 64px; }
+.ekskul-candidate-check input { accent-color: var(--blue); height: 16px; width: 16px; }
+.ekskul-candidate-table td:nth-child(2) { color: var(--ink); font-weight: 600; min-width: 190px; }
+.ekskul-candidate-table td:nth-child(3) { min-width: 135px; white-space: nowrap; }
+.ekskul-candidate-table td:nth-child(4) { min-width: 110px; white-space: nowrap; }
 .ekskul-member-editor > button { margin-top: 10px; }
 .ekskul-controls { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .ekskul-session-info { background: #eef4fb; border-left: 3px solid var(--blue); border-radius: 4px; color: var(--navy); font-size: 11px; margin: 12px 0; padding: 10px 12px; }
