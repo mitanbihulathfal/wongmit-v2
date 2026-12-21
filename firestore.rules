@@ -48,6 +48,11 @@ service cloud.firestore {
             || get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.createdByUid == request.auth.uid));
     }
 
+    function canRecordExtracurricularAttendance(extracurricularId) {
+      return canManageExtracurricular(extracurricularId)
+        || (isGuru() && request.resource.data.isSubstitute == true);
+    }
+
     function validUserProfile() {
       return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah', 'Guru Ekskul', 'GuruEkskul']
         && request.resource.data.isActive is bool
@@ -119,7 +124,7 @@ service cloud.firestore {
 
     match /extracurricularAttendance/{sessionId} {
       allow read: if activeUser();
-      allow create, update: if canManageExtracurricular(request.resource.data.extracurricularId);
+      allow create, update: if canRecordExtracurricularAttendance(request.resource.data.extracurricularId);
       allow delete: if canManageExtracurricular(resource.data.extracurricularId);
     }
 
