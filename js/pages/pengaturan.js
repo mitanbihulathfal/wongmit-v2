@@ -120,7 +120,7 @@ export function renderPengaturan(profile) {
               ${isAdmin ? '<p id="systemFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="systemSaveButton" class="master-primary-button" type="submit">Simpan Sistem</button>' : ""}
             </form>
           </article>
-          ${isAdmin ? '<article class="settings-card settings-card--backup"><div class="settings-card-header"><span aria-hidden="true">⇩</span><div><h2>Backup &amp; Restore</h2><p>Ekspor atau pulihkan snapshot Firestore dan subkoleksi records.</p></div></div><div class="settings-backup-copy"><p>Backup mencakup settings, users, teachers, classes, subjects, teachingAssignments, students, attendance, extracurriculars, extracurricularAttendance, dan subkoleksi records.</p><p>Restore menimpa dokumen dengan ID yang sama; data lain yang tidak ada di file tetap dibiarkan.</p></div><div class="settings-backup-buttons"><button id="backupJsonButton" class="master-primary-button" type="button">Export Backup JSON</button><button id="restoreBackupPickButton" class="master-secondary-button" type="button">Restore Backup (.json)</button><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden></div><p id="restoreBackupStatus" class="settings-form-status" role="status" aria-live="polite"></p><section id="restoreBackupPreview" class="settings-backup-summary" aria-live="polite" hidden></section><button id="restoreBackupExecuteButton" class="master-primary-button" type="button" disabled>Pulihkan Data (Restore)</button></article>' : ""}
+          ${isAdmin ? '<article class="settings-card settings-card--backup"><div class="settings-card-header"><span aria-hidden="true">⇩</span><div><h2>Backup &amp; Restore</h2><p>Ekspor atau pulihkan snapshot Firestore dan subkoleksi records.</p></div></div><div class="settings-backup-copy"><p>Backup mencakup settings, users, teachers, classes, subjects, teachingAssignments, students, attendance, extracurriculars, extracurricularAttendance, dan subkoleksi records.</p><p>Restore menimpa dokumen dengan ID yang sama; data lain yang tidak ada di file tetap dibiarkan.</p></div><div class="settings-backup-buttons"><button id="backupJsonButton" class="master-primary-button" type="button">Export Backup JSON</button><button id="restoreBackupPickButton" class="master-secondary-button" type="button">Restore Backup (.json)</button><button id="backupInspectButton" class="master-secondary-button" type="button">Lihat Isi File Backup (.json)</button><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden><input id="backupInspectFile" type="file" accept=".json,application/json" hidden></div><p id="restoreBackupStatus" class="settings-form-status" role="status" aria-live="polite"></p><section id="restoreBackupPreview" class="settings-backup-summary" aria-live="polite" hidden></section><button id="restoreBackupExecuteButton" class="master-primary-button" type="button" disabled>Pulihkan Data (Restore)</button></article>' : ""}
         </section>
 
         <section class="settings-panel" data-settings-panel="promotion" hidden>
@@ -150,6 +150,8 @@ export function initPengaturan(profile) {
   const systemVersionInput = document.querySelector("#systemVersion");
   const systemMaintenanceInput = document.querySelector("#systemMaintenance");
   const backupButton = document.querySelector("#backupJsonButton");
+  const backupInspectButton = document.querySelector("#backupInspectButton");
+  const backupInspectFile = document.querySelector("#backupInspectFile");
   const restoreBackupPickButton = document.querySelector("#restoreBackupPickButton");
   const restoreBackupFile = document.querySelector("#restoreBackupFile");
   const restoreBackupStatus = document.querySelector("#restoreBackupStatus");
@@ -520,7 +522,7 @@ export function initPengaturan(profile) {
     restoreBackupExecuteButton.disabled = target !== "system";
     promotionRestoreExecuteButton.disabled = target !== "promotion";
     if (restoreBackupStatus) restoreBackupStatus.textContent = `Backup valid: ${filename}`;
-    if (promotionStatus) setFormStatus(promotionStatus, `Backup valid: ${filename}. Preview siap untuk restore.`);
+    if (promotionStatus && target === "promotion") setFormStatus(promotionStatus, `Backup valid: ${filename}. Preview siap untuk restore.`);
   }
 
   function inspectBackupFile(file, target = "promotion") {
@@ -826,6 +828,12 @@ export function initPengaturan(profile) {
   promotionStudentSearch?.addEventListener("input", renderPromotionStudents);
   promotionSourceClassFilter?.addEventListener("change", renderPromotionStudents);
   promotionBackupButton?.addEventListener("click", downloadPromotionBackup);
+  backupInspectButton?.addEventListener("click", () => backupInspectFile.click());
+  backupInspectFile?.addEventListener("change", () => {
+    const file = backupInspectFile.files?.[0];
+    if (file) inspectBackupFile(file, "system-inspect");
+    backupInspectFile.value = "";
+  });
   document.querySelector("#promotionBackupInspectButton")?.addEventListener("click", () => promotionBackupFile.click());
   promotionBackupFile?.addEventListener("change", () => {
     const file = promotionBackupFile.files?.[0];

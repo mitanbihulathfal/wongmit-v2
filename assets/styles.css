@@ -430,6 +430,8 @@ button { cursor: pointer; }
 .dashboard-stat-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
 .dashboard-stat-card { align-items: center; background: #fff; border: 1px solid #dce4ed; border-radius: 8px; display: flex; gap: 11px; min-height: 86px; padding: 13px; }
 .dashboard-stat-card--attendance { border-bottom: 3px solid var(--gold); }
+.dashboard-stat-card--attendance { cursor: pointer; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.dashboard-stat-card--attendance:hover, .dashboard-stat-card--attendance:focus-visible { border-color: var(--gold); box-shadow: 0 5px 16px rgb(15 41 66 / 12%); outline: none; transform: translateY(-1px); }
 .dashboard-stat-icon { align-items: center; background: var(--blue-soft); border: 1px solid rgb(198 160 75 / 42%); border-radius: 7px; color: var(--blue); display: inline-flex; flex: 0 0 auto; font-size: 18px; height: 38px; justify-content: center; width: 38px; }
 .dashboard-stat-card small, .dashboard-stat-card strong { display: block; }
 .dashboard-stat-card small { color: #738096; font-size: 9px; font-weight: 700; text-transform: uppercase; }
@@ -438,6 +440,11 @@ button { cursor: pointer; }
 .dashboard-section-heading h2 { font-family: "Manrope", sans-serif; font-size: 16px; letter-spacing: 0; margin: 0; }
 .dashboard-section-heading p { color: #738096; font-size: 10px; margin: 4px 0 0; }
 .dashboard-attendance-list { display: grid; gap: 8px; margin-top: 12px; }
+.dashboard-attendance-list.dashboard-attendance-highlight { animation: highlightFlash 1.2s ease-out; border-radius: 8px; }
+@keyframes highlightFlash {
+  0%, 22% { background-color: rgb(242 197 77 / 18%); box-shadow: 0 0 0 3px rgb(198 160 75 / 48%); }
+  100% { background-color: transparent; box-shadow: 0 0 0 0 rgb(198 160 75 / 0%); }
+}
 .dashboard-attendance-row { align-items: center; background: #fff; border: 1px solid #dce4ed; border-radius: 7px; display: flex; justify-content: space-between; padding: 12px 14px; }
 .dashboard-attendance-row strong, .dashboard-attendance-row small { display: block; }
 .dashboard-attendance-row strong { color: var(--ink); font-size: 12px; }

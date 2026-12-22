@@ -66,7 +66,7 @@ export function renderDashboard(profile) {
         <article class="dashboard-stat-card"><span class="dashboard-stat-icon" aria-hidden="true">♙</span><div><small>Siswa</small><strong id="dashboardStudentCount">-</strong></div></article>
         <article class="dashboard-stat-card"><span class="dashboard-stat-icon" aria-hidden="true">♙</span><div><small>Guru</small><strong id="dashboardTeacherCount">-</strong></div></article>
         <article class="dashboard-stat-card"><span class="dashboard-stat-icon" aria-hidden="true">▦</span><div><small>Kelas</small><strong id="dashboardClassCount">-</strong></div></article>
-        <article class="dashboard-stat-card dashboard-stat-card--attendance"><span class="dashboard-stat-icon" aria-hidden="true">✓</span><div><small>Diabsen Hari Ini</small><strong id="dashboardAttendanceProgress">-</strong></div></article>
+        <article class="dashboard-stat-card dashboard-stat-card--attendance" data-dashboard-attendance-jump role="button" tabindex="0" aria-label="Gulir ke daftar Absensi Hari Ini"><span class="dashboard-stat-icon" aria-hidden="true">✓</span><div><small>Diabsen Hari Ini</small><strong id="dashboardAttendanceProgress">-</strong></div></article>
       </div>
 
       <div class="dashboard-section-heading"><div><h2>Absensi Hari Ini</h2><p id="dashboardAttendanceDate"></p></div><span id="dashboardAttendanceStatus" class="master-count">Memuat progres...</span></div>
@@ -97,6 +97,38 @@ export function initDashboard(profile) {
   const attendanceDateElement = document.querySelector("#dashboardAttendanceDate");
   const attendanceStatusElement = document.querySelector("#dashboardAttendanceStatus");
   const attendanceListElement = document.querySelector("#dashboardAttendanceList");
+  const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
+  let attendanceHighlightTimer = null;
+  let attendanceScrollEndHandler = null;
+
+  function scrollToAttendanceList() {
+    if (!attendanceListElement) return;
+    attendanceListElement.scrollIntoView({ behavior: "smooth", block: "center" });
+    clearTimeout(attendanceHighlightTimer);
+    if (attendanceScrollEndHandler) document.removeEventListener("scrollend", attendanceScrollEndHandler);
+    attendanceScrollEndHandler = () => {
+      document.removeEventListener("scrollend", attendanceScrollEndHandler);
+      attendanceScrollEndHandler = null;
+      clearTimeout(attendanceHighlightTimer);
+      attendanceListElement.classList.remove("dashboard-attendance-highlight");
+      void attendanceListElement.offsetWidth;
+      attendanceListElement.classList.add("dashboard-attendance-highlight");
+    };
+    document.addEventListener("scrollend", attendanceScrollEndHandler, { once: true });
+    attendanceHighlightTimer = setTimeout(attendanceScrollEndHandler, 1200);
+  }
+
+  attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
+  attendanceJumpCard?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    scrollToAttendanceList();
+  });
+  attendanceListElement?.addEventListener("animationend", (event) => {
+    if (event.target === attendanceListElement && event.animationName === "highlightFlash") {
+      attendanceListElement.classList.remove("dashboard-attendance-highlight");
+    }
+  });
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
