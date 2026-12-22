@@ -99,6 +99,7 @@ export function initDashboard(profile) {
   const attendanceDateElement = document.querySelector("#dashboardAttendanceDate");
   const attendanceStatusElement = document.querySelector("#dashboardAttendanceStatus");
   const attendanceSectionElement = document.querySelector("#dashboardAttendanceSection");
+  const attendanceListElement = document.querySelector("#dashboardAttendanceList");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
   let attendanceHighlightTimer = null;
 
