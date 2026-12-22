@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 
-const AI_ENDPOINT = "";
+const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbxvjULJTCetER-1Dngj0Cghs7HYA_a3j33RYmNOuTOSNx_379eMDq_lUm02N_3lebWavQ/exec";
 const clean = (value) => String(value ?? "").trim();
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const idForScore = (classId, subjectId, chapterId) => `${classId}_${subjectId}_${chapterId}`;
@@ -74,22 +74,25 @@ async function generateStagesWithAI(context) {
     try {
       const response = await fetch(AI_ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(context)
       });
       if (!response.ok) throw new Error("Layanan AI belum dapat dihubungi.");
       const result = await response.json();
-      if (Array.isArray(result.stages) && result.stages.length) return result.stages;
+      if (result.ok === true && Array.isArray(result.stages) && result.stages.length) {
+        return { stages: result.stages, fromAI: true };
+      }
+      throw new Error("Layanan AI belum memberikan daftar tahapan.");
     } catch (error) {
       console.warn("Draf AI tidak tersedia, memakai draf bawaan.", error);
     }
   }
-  return [
+  return { stages: [
     { id: "p1-awal", label: "P1: Penguasaan Awal", type: "Formatif", guide: "Ajak siswa mengingat materi sebelumnya dan cek pemahaman awal." },
     { id: "p2-latihan", label: "P2: Latihan / Praktik", type: "Formatif", guide: `Gunakan latihan sederhana untuk materi ${context.chapterTitle || "bab ini"}.` },
     { id: "p3-tugas", label: "P3: Tugas Bab", type: "Formatif", guide: "Nilai ketekunan, ketepatan, dan kemandirian siswa." },
     { id: "sumatif-akhir", label: "Sumatif: Ulangan Akhir Bab", type: "Sumatif", guide: "Nilai pemahaman seluruh tujuan pembelajaran pada bab ini." }
-  ];
+  ], fromAI: false };
 }
 
 export function renderPenilaian() {
@@ -133,7 +136,7 @@ export async function initPenilaian(profile) {
   const state = {
     classes: [], subjects: [], students: [], assignments: [], chapters: [], scores: [],
     academicYear: "-", semester: "-", tab: "chapters", classId: "", subjectId: "", chapterId: "",
-    busy: false
+    busy: false, dialogStageBaseline: []
   };
 
   function setNotice(message, isError = false) {
@@ -278,7 +281,9 @@ export async function initPenilaian(profile) {
     document.querySelector("#assessmentChapterOrder").value = chapter?.order || String(state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).length + 1);
     document.querySelector("#assessmentChapterTitle").value = chapter?.title || "";
     document.querySelector("#assessmentChapterTp").value = chapter?.tpText || "";
-    renderStageEditorRows(stagesForChapter(chapter));
+    const stages = stagesForChapter(chapter);
+    renderStageEditorRows(stages);
+    state.dialogStageBaseline = readStageEditorRows();
     dialog.showModal();
   }
 
@@ -437,18 +442,35 @@ export async function initPenilaian(profile) {
     if (action === "generate-stages") {
       const classId = document.querySelector("#assessmentChapterClass").value;
       const subjectId = document.querySelector("#assessmentChapterSubject").value;
+      const chapterTitle = document.querySelector("#assessmentChapterTitle").value.trim();
+      const tpGlobal = document.querySelector("#assessmentChapterTp").value.trim();
+      if (!chapterTitle || !tpGlobal) {
+        setNotice("Isi Nama Bab dan TP Global terlebih dahulu.", true);
+        document.querySelector(!chapterTitle ? "#assessmentChapterTitle" : "#assessmentChapterTp").focus();
+        return;
+      }
       const context = {
         className: state.classes.find((item) => item.id === classId)?.name || "",
         subjectName: state.subjects.find((item) => item.id === subjectId)?.name || "",
-        chapterTitle: document.querySelector("#assessmentChapterTitle").value.trim(),
-        tpText: document.querySelector("#assessmentChapterTp").value.trim()
+        chapterTitle,
+        tpGlobal
       };
+      const currentStages = readStageEditorRows();
+      const teacherChangedStages = JSON.stringify(currentStages) !== JSON.stringify(state.dialogStageBaseline);
       const button = dialog.querySelector('[data-assessment-action="generate-stages"]');
       button.disabled = true;
-      button.textContent = "Menyusun draf...";
+      button.textContent = "Menyusun...";
+      setNotice("Menyusun tahapan dengan AI...");
       try {
-        const stages = await generateStagesWithAI(context);
-        renderStageEditorRows(stages.map((stage, index) => ({ ...stage, id: clean(stage.id) || newStageId(), label: clean(stage.label) || `Pertemuan ${index + 1}`, type: stage.type === "Sumatif" ? "Sumatif" : "Formatif", guide: clean(stage.guide) })));
+        const result = await generateStagesWithAI(context);
+        if (result.fromAI || !teacherChangedStages) {
+          renderStageEditorRows(result.stages.map((stage, index) => ({ ...stage, id: clean(stage.id) || newStageId(), label: clean(stage.label) || `Pertemuan ${index + 1}`, type: stage.type === "Sumatif" ? "Sumatif" : "Formatif", guide: clean(stage.guide) })));
+        }
+        setNotice(result.fromAI
+          ? "Draf tahapan dari AI siap. Silakan periksa dan sesuaikan sebelum menyimpan."
+          : teacherChangedStages
+            ? "AI belum dapat dihubungi. Tahapan yang sudah Anda ubah tetap aman dan tidak diganti."
+            : "AI belum dapat dihubungi. Draf tahapan bawaan sudah disiapkan dan dapat Anda sesuaikan.");
       } finally {
         button.disabled = false;
         button.textContent = "✨ Susun Otomatis (AI)";
