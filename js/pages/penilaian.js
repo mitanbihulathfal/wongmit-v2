@@ -39,9 +39,9 @@ function selectedOption(value, selected) {
 
 function defaultStages() {
   return [
-    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama." },
-    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan." },
-    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab." }
+    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama.", homework: "" },
+    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan.", homework: "" },
+    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab.", homework: "" }
   ];
 }
 
@@ -51,7 +51,8 @@ function stagesForChapter(chapter) {
     id: clean(stage.id) || `stage_${index + 1}`,
     label: clean(stage.label) || `Pertemuan ${index + 1}`,
     type: stage.type === "Sumatif" ? "Sumatif" : "Formatif",
-    guide: clean(stage.guide)
+    guide: clean(stage.guide),
+    homework: clean(stage.homework)
   }));
 }
 
@@ -217,12 +218,14 @@ export async function initPenilaian(profile) {
     const students = state.students.filter((item) => item.classId === state.classId).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
     const chapter = state.chapters.find((item) => item.id === state.chapterId);
     const stages = stagesForChapter(chapter);
+    const homeworkStages = stages.filter((stage) => stage.homework);
     const scoreDoc = state.scores.find((item) => item.id === idForScore(state.classId, state.subjectId, state.chapterId));
     const savedScores = scoreDoc?.scores || {};
     return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Isi nilai 0–100; kosongkan kolom jika siswa belum mengikuti penilaian.</p>
       ${renderFilter(true)}
       <div class="assessment-formula">Formatif = nilai proses harian (tugas, praktik, atau hafalan). Sumatif = nilai ulangan akhir bab. Rata-rata Bab siap disalin ke kolom Sumatif di RDM; nilainya dihitung dari semua tahapan yang sudah diisi.</div>
       ${chapter ? `<article class="assessment-chapter-info"><div><span class="assessment-info-kicker">BAB YANG DINILAI</span><h2>${escapeHtml(chapter.title)}</h2><p><strong>TP Global:</strong> ${escapeHtml(chapter.tpText || "Belum diisi")}</p></div><div><details class="assessment-guide-details"><summary>Panduan Penilaian per Pertemuan &mdash; Lihat selengkapnya</summary><ul>${stages.map((stage) => `<li><strong>${escapeHtml(stage.label)}</strong> <span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span>${stage.guide ? ` <span class="assessment-stage-guide">- ${escapeHtml(stage.guide)}</span>` : ""}</li>`).join("")}</ul></details></div></article>
+      ${homeworkStages.length ? `<aside class="assessment-homework-reminder" aria-label="Pengingat PR"><strong>Pengingat PR / Tugas Rumah</strong><ul>${homeworkStages.map((stage) => `<li><strong>${escapeHtml(stage.label)}:</strong> ${escapeHtml(stage.homework)}</li>`).join("")}</ul></aside>` : ""}
       <div class="assessment-table-wrap"><table class="assessment-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${stages.map((stage) => `<th><span class="assessment-stage-header-label">${escapeHtml(stage.label)}</span><span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span></th>`).join("")}<th>Rata-rata Bab</th></tr></thead><tbody>${students.length ? students.map((student, index) => {
         const saved = savedScores[student.id] || {};
         const values = stages.map((stage, stageIndex) => legacyStageValue(saved, stage, stageIndex));
@@ -257,7 +260,7 @@ export async function initPenilaian(profile) {
   }
 
   function renderStageEditorRows(stages) {
-    const rows = stages.length ? stages : [{ id: newStageId(), label: "", type: "Formatif", guide: "" }];
+    const rows = stages.length ? stages : [{ id: newStageId(), label: "", type: "Formatif", guide: "", homework: "" }];
     document.querySelector("#assessmentStageRows").innerHTML = rows.map((stage, index) => `<article class="assessment-stage-row" data-stage-row>
       <input type="hidden" data-stage-id value="${escapeHtml(stage.id || newStageId())}">
       <div class="assessment-stage-card-top"><span class="assessment-stage-number" aria-label="Tahapan ${index + 1}">${index + 1}</span>
@@ -266,6 +269,7 @@ export async function initPenilaian(profile) {
         <button class="assessment-stage-remove" type="button" data-stage-action="remove" data-stage-index="${index}" aria-label="Hapus tahapan ${index + 1}">Hapus</button>
       </div>
       <label class="assessment-stage-guide-field"><span>Panduan Singkat untuk Guru (opsional)</span><textarea data-stage-guide rows="2" maxlength="300" placeholder="Contoh: siswa membaca bergantian, nilai kelancaran dan tajwid.">${escapeHtml(stage.guide)}</textarea></label>
+      <label class="assessment-stage-homework-field"><span>PR / Tugas Rumah (opsional)</span><input type="text" data-stage-homework maxlength="300" placeholder="Contoh: Hafalkan ayat 6–11 di rumah." value="${escapeHtml(stage.homework)}"></label>
     </article>`).join("");
   }
 
@@ -274,7 +278,8 @@ export async function initPenilaian(profile) {
       id: row.querySelector("[data-stage-id]").value || newStageId(),
       label: row.querySelector("[data-stage-label]").value.trim(),
       type: row.querySelector("[data-stage-type]").value === "Sumatif" ? "Sumatif" : "Formatif",
-      guide: row.querySelector("[data-stage-guide]").value.trim()
+      guide: row.querySelector("[data-stage-guide]").value.trim(),
+      homework: row.querySelector("[data-stage-homework]").value.trim()
     }));
   }
 
