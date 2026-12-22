@@ -145,11 +145,12 @@ export function initDashboard(profile) {
     greetingElement.textContent = greetingForHour(new Date().getHours());
     attendanceDateElement.textContent = formatToday();
     try {
-      const [academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, assignmentSnapshot, attendanceSnapshot] = await Promise.all([
+      const [academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, subjectSnapshot, assignmentSnapshot, attendanceSnapshot] = await Promise.all([
         getDoc(doc(db, "settings", "academic")),
         getDocs(collection(db, "students")),
         getDocs(collection(db, "teachers")),
         getDocs(collection(db, "classes")),
+        getDocs(collection(db, "subjects")),
         getDocs(collection(db, "teachingAssignments")),
         getDocs(query(collection(db, "attendance"), where("date", "==", localDateString())))
       ]);
@@ -163,15 +164,27 @@ export function initDashboard(profile) {
       const activeClasses = classSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
       const assignments = assignmentSnapshot.docs.map((snapshot) => {
         const data = snapshot.data();
-        return { teacherId: data.teacherId || "", classId: data.classId || "", status: data.status || "Aktif" };
+        return { teacherId: data.teacherId || "", classId: data.classId || "", subjectId: data.subjectId || "", status: data.status || "Aktif" };
       }).filter((item) => item.status === "Aktif");
 
-      const classNameById = new Map(activeClasses.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
+      const classNameById = new Map(classSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
+      const subjectNameById = new Map(subjectSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
       const activeClassIds = new Set(activeClasses.map((snapshot) => snapshot.id));
 
-      const teachingIds = new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
+      const teachingByClass = new Map();
+      assignments.filter((item) => item.teacherId === profile.teacherId && item.classId).forEach((item) => {
+        if (!teachingByClass.has(item.classId)) teachingByClass.set(item.classId, new Set());
+        if (item.subjectId) teachingByClass.get(item.classId).add(subjectNameById.get(item.subjectId) || item.subjectId);
+      });
+      teachingElement.innerHTML = [...teachingByClass.entries()]
+        .map(([classId, subjectNames]) => ({
+          className: classNameById.get(classId) || classId,
+          subjects: [...subjectNames].sort((a, b) => a.localeCompare(b, "id", { sensitivity: "base" }))
+        }))
+        .sort((a, b) => a.className.localeCompare(b.className, "id", { numeric: true, sensitivity: "base" }))
+        .map((item) => `${escapeHtml(item.className)}${item.subjects.length ? ` [${item.subjects.map(escapeHtml).join(" - ")}]` : ""}`)
+        .join("<br>") || "-";
       const homeroomIds = new Set(activeClasses.filter((snapshot) => snapshot.data().homeroomTeacherId === profile.teacherId).map((snapshot) => snapshot.id));
-      teachingElement.textContent = [...teachingIds].map((id) => classNameById.get(id) || id).join(", ") || "-";
       homeroomElement.textContent = [...homeroomIds].map((id) => classNameById.get(id) || id).join(", ") || "-";
 
       studentCountElement.textContent = activeStudents.length;
