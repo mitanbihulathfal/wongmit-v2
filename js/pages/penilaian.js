@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 
-const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbxvjULJTCetER-1Dngj0Cghs7HYA_a3j33RYmNOuTOSNx_379eMDq_lUm02N_3lebWavQ/exec";
+const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbwn9Kn_WJx2g_mSKvRBNEjXMeFeAaSXfBxGT74mvoLHDXPPB_yfrrSXaLRlPwd3gk-6QQ/exec";
 const clean = (value) => String(value ?? "").trim();
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const idForScore = (classId, subjectId, chapterId) => `${classId}_${subjectId}_${chapterId}`;
