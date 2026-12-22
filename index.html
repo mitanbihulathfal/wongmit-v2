@@ -119,25 +119,42 @@
 
   <div id="appView" class="app-layout" hidden>
     <aside id="appSidebar" class="desktop-sidebar" aria-label="Navigasi WONG MIT">
-      <a class="brand-lockup sidebar-brand" href="./" aria-label="WONG MIT dashboard">
+      <a class="brand-lockup sidebar-brand" href="#dashboard" data-page-link="dashboard" aria-label="WONG MIT dashboard">
         <img class="app-logo sidebar-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
       </a>
       <div class="sidebar-title"><strong id="sidebarAppName">WONG MIT</strong><span id="sidebarAppTagline">Sistem Informasi Madrasah</span></div>
       <p class="nav-caption">MENU UTAMA</p>
       <nav class="primary-nav" aria-label="Navigasi utama">
-        <button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
-        <button class="nav-link" type="button" data-page="guru"><span class="nav-icon" aria-hidden="true">♙</span>Guru</button>
-        <button class="nav-link" type="button" data-page="kelas"><span class="nav-icon" aria-hidden="true">▦</span>Kelas</button>
-        <button class="nav-link" type="button" data-page="siswa"><span class="nav-icon" aria-hidden="true">♙</span>Data Siswa</button>
-        <button class="nav-link" type="button" data-page="mapel"><span class="nav-icon" aria-hidden="true">▤</span>Mapel</button>
-        <button class="nav-link" type="button" data-page="gurumengajar"><span class="nav-icon" aria-hidden="true">⌘</span>Guru Mengajar</button>
-        <button class="nav-link" type="button" data-page="absensi"><span class="nav-icon" aria-hidden="true">◷</span>Absensi</button>
-        <button class="nav-link" type="button" data-page="rekap"><span class="nav-icon" aria-hidden="true">▤</span>Rekap</button>
-        <button class="nav-link" type="button" data-page="pengaturan"><span class="nav-icon" aria-hidden="true">⚙</span>Pengaturan</button>
-        <button id="ekskulNav" class="nav-link" type="button" data-page="ekskul"><span class="nav-icon" aria-hidden="true">✦</span>Ekstrakurikuler</button>
+        <section class="nav-group is-expanded" data-nav-group="utama">
+          <button class="nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupUtama" data-nav-group-toggle><span>Utama</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+          <div id="navGroupUtama" class="nav-submenu"><button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button></div>
+        </section>
+        <section class="nav-group" data-nav-group="akademik">
+          <button class="nav-group-toggle" type="button" aria-expanded="false" aria-controls="navGroupAkademik" data-nav-group-toggle><span>Akademik &amp; Kegiatan</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+          <div id="navGroupAkademik" class="nav-submenu" aria-hidden="true" inert>
+            <button class="nav-link" type="button" data-page="absensi"><span class="nav-icon" aria-hidden="true">◷</span>Absensi</button>
+            <button class="nav-link" type="button" data-page="rekap"><span class="nav-icon" aria-hidden="true">▤</span>Rekap</button>
+            <button id="ekskulNav" class="nav-link" type="button" data-page="ekskul"><span class="nav-icon" aria-hidden="true">✦</span>Ekstrakurikuler</button>
+          </div>
+        </section>
+        <section class="nav-group" data-nav-group="master">
+          <button class="nav-group-toggle" type="button" aria-expanded="false" aria-controls="navGroupMaster" data-nav-group-toggle><span>Master Data</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+          <div id="navGroupMaster" class="nav-submenu" aria-hidden="true" inert>
+            <button class="nav-link" type="button" data-page="guru"><span class="nav-icon" aria-hidden="true">♙</span>Guru</button>
+            <button class="nav-link" type="button" data-page="kelas"><span class="nav-icon" aria-hidden="true">▦</span>Kelas</button>
+            <button class="nav-link" type="button" data-page="siswa"><span class="nav-icon" aria-hidden="true">♙</span>Data Siswa</button>
+            <button class="nav-link" type="button" data-page="mapel"><span class="nav-icon" aria-hidden="true">▤</span>Mapel</button>
+            <button class="nav-link" type="button" data-page="gurumengajar"><span class="nav-icon" aria-hidden="true">⌘</span>Guru Mengajar</button>
+          </div>
+        </section>
+        <section class="nav-group" data-nav-group="sistem">
+          <button class="nav-group-toggle" type="button" aria-expanded="false" aria-controls="navGroupSistem" data-nav-group-toggle><span>Sistem</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+          <div id="navGroupSistem" class="nav-submenu" aria-hidden="true" inert><button class="nav-link" type="button" data-page="pengaturan"><span class="nav-icon" aria-hidden="true">⚙</span>Pengaturan</button></div>
+        </section>
       </nav>
       <div class="sidebar-footer">
         <div class="sidebar-school"><span class="school-dot" aria-hidden="true"></span><span>MIS Tanbihul Athfal</span></div>
+        <div class="sidebar-user-summary"><span id="sidebarUserInitial" class="sidebar-user-avatar" aria-hidden="true">W</span><span class="sidebar-user-copy"><strong id="sidebarUserName">Pengguna</strong><small id="sidebarUserRole">Guru</small></span></div>
         <button id="sidebarLogoutButton" class="sidebar-logout" type="button" title="Keluar dari akun">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10m4-3 4-4-4-4m4 4H9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Keluar</span>

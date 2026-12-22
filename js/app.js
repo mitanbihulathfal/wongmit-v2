@@ -46,6 +46,8 @@ const appSidebar = document.querySelector("#appSidebar");
 const sidebarBackdrop = document.querySelector("#sidebarBackdrop");
 const pageContent = document.querySelector("#pageContent");
 const navButtons = document.querySelectorAll("[data-page]");
+const navGroups = document.querySelectorAll("[data-nav-group]");
+const navGroupToggleButtons = document.querySelectorAll("[data-nav-group-toggle]");
 const DEFAULT_SYSTEM_SETTINGS = Object.freeze({
   appName: "WONG MIT",
   tagline: "Sistem Informasi Madrasah",
@@ -59,15 +61,27 @@ let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS };
 let systemSettingsUnsubscribe = null;
 let authRequest = 0;
 let pendingLoginError = "";
+let sidebarHistoryEntry = false;
+let pendingPageNavigation = null;
 const desktopBreakpoint = window.matchMedia("(min-width: 768px)");
 
-function setSidebarOpen(isOpen) {
+function setSidebarOpen(isOpen, { fromHistory = false } = {}) {
   const isMobile = !desktopBreakpoint.matches;
+  const wasOpen = appSidebar.classList.contains("is-open");
+  if (isOpen && isMobile && !wasOpen && !sidebarHistoryEntry) {
+    window.history.pushState({ ...(window.history.state || {}), page: currentPage, sidebarOverlay: true }, "", window.location.href);
+    sidebarHistoryEntry = true;
+  }
+  if (!isOpen && wasOpen && sidebarHistoryEntry) {
+    sidebarHistoryEntry = false;
+    if (!fromHistory) window.history.back();
+  }
   appSidebar.classList.toggle("is-open", isOpen && isMobile);
   sidebarBackdrop.classList.toggle("is-visible", isOpen && isMobile);
   sidebarToggle.setAttribute("aria-expanded", String(isOpen && isMobile));
   sidebarToggle.setAttribute("aria-label", isOpen && isMobile ? "Tutup menu" : "Buka menu");
   appSidebar.setAttribute("aria-hidden", String(isMobile && !isOpen));
+  appSidebar.inert = isMobile && !isOpen;
 }
 
 function closeSidebar() {
@@ -180,10 +194,14 @@ function setLoginLoading(isLoading) {
   loginButton.querySelector(".button-loading").hidden = !isLoading;
 }
 
-function roleLabel(role) {
-  if (role === "Admin" || role === "admin") return "Admin";
-  if (["Guru Mapel", "Wali Kelas", "guru"].includes(role)) return "Guru";
-  return role || "Pengguna";
+function roleLabel(profile = {}) {
+  const roles = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])].filter(Boolean);
+  const normalized = roles.map((role) => String(role).toLocaleLowerCase("id").replace(/[\s_-]+/g, ""));
+  if (normalized.includes("admin")) return "Admin";
+  if (normalized.some((role) => ["kepsek", "kepalasekolah"].includes(role))) return "Kepala Sekolah";
+  if (normalized.includes("guruekskul")) return "Guru Ekskul";
+  if (normalized.some((role) => ["guru", "gurumapel", "walikelas"].includes(role))) return "Guru";
+  return String(roles[0] || "Pengguna");
 }
 
 function isAdminProfile(profile) {
@@ -193,6 +211,84 @@ function isAdminProfile(profile) {
 function canAccessEkskul(profile) {
   const role = String(profile?.role || "").toLowerCase();
   return role === "admin" || role.includes("guru") || role === "wali kelas" || role === "kepala sekolah";
+}
+
+function accessiblePageName(pageName) {
+  if (!Object.hasOwn(views, pageName)) return "dashboard";
+  return pageName === "ekskul" && !canAccessEkskul(currentProfile) ? "dashboard" : pageName;
+}
+
+function pageNameFromHash() {
+  const pageName = window.location.hash.replace(/^#/, "").split(/[?&]/, 1)[0];
+  return accessiblePageName(pageName || "dashboard");
+}
+
+function setNavGroupExpanded(group, isExpanded) {
+  if (!group) return;
+  const toggle = group.querySelector("[data-nav-group-toggle]");
+  const submenu = group.querySelector(".nav-submenu");
+  group.classList.toggle("is-expanded", isExpanded);
+  toggle?.setAttribute("aria-expanded", String(isExpanded));
+  if (submenu) {
+    submenu.setAttribute("aria-hidden", String(!isExpanded));
+    submenu.inert = !isExpanded;
+  }
+}
+
+function updateNavigationSelection() {
+  navButtons.forEach((button) => {
+    const isActive = button.dataset.page === currentPage;
+    button.classList.toggle("is-active", isActive);
+    if (isActive) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  navGroups.forEach((group) => group.classList.toggle("contains-active", Boolean(group.querySelector('.nav-link[aria-current="page"]'))));
+  const activeButton = [...navButtons].find((button) => button.dataset.page === currentPage);
+  const activeGroup = activeButton?.closest("[data-nav-group]");
+  navGroups.forEach((group) => setNavGroupExpanded(group, group === activeGroup || (!activeGroup && group.classList.contains("is-expanded"))));
+}
+
+function navigateTo(pageName, { replace = false } = {}) {
+  const destination = accessiblePageName(pageName);
+  if (!desktopBreakpoint.matches && sidebarHistoryEntry && appSidebar.classList.contains("is-open")) {
+    pendingPageNavigation = { destination, replace };
+    window.history.back();
+    return;
+  }
+  const destinationHash = `#${destination}`;
+  if (window.location.hash === destinationHash) {
+    renderPage(destination);
+    return;
+  }
+  const method = replace ? "replaceState" : "pushState";
+  window.history[method]({ page: destination }, "", destinationHash);
+  renderPage(destination);
+}
+
+function syncPageFromLocation() {
+  if (!currentProfile || appView.hidden) return;
+  const destination = pageNameFromHash();
+  if (window.location.hash !== `#${destination}`) {
+    window.history.replaceState({ page: destination }, "", `#${destination}`);
+  }
+  if (destination !== currentPage) renderPage(destination);
+}
+
+function handleHistoryNavigation() {
+  if (pendingPageNavigation) {
+    const { destination, replace } = pendingPageNavigation;
+    pendingPageNavigation = null;
+    sidebarHistoryEntry = false;
+    setSidebarOpen(false, { fromHistory: true });
+    navigateTo(destination, { replace });
+    return;
+  }
+  if (sidebarHistoryEntry && !desktopBreakpoint.matches) {
+    sidebarHistoryEntry = false;
+    setSidebarOpen(false, { fromHistory: true });
+    return;
+  }
+  syncPageFromLocation();
 }
 
 function showApplication(profile) {
@@ -208,16 +304,23 @@ function showApplication(profile) {
   const ekskulNav = document.querySelector("#ekskulNav");
   if (ekskulNav) ekskulNav.hidden = !canAccessEkskul(profile);
 
-  const displayName = profile.displayName || "Pengguna";
+  const displayName = profile.displayName || profile.name || "Pengguna";
+  const compactRole = roleLabel(profile);
   document.querySelector("#userName").textContent = displayName;
-  document.querySelector("#userRole").textContent = roleLabel(profile.role);
+  document.querySelector("#userRole").textContent = compactRole;
   document.querySelector("#userInitial").textContent = displayName.trim().charAt(0).toUpperCase() || "W";
+  document.querySelector("#userInitial").title = `${displayName} · ${compactRole}`;
+  document.querySelector("#sidebarUserName").textContent = displayName;
+  document.querySelector("#sidebarUserRole").textContent = compactRole;
+  document.querySelector("#sidebarUserInitial").textContent = displayName.trim().charAt(0).toUpperCase() || "W";
 
   const className = profile.className || profile.classId || "";
   const schoolName = document.querySelector("#schoolName");
   schoolName.textContent = className ? `MIS Tanbihul Athfal · ${className}` : "MIS Tanbihul Athfal";
   updateHeaderClock();
-  renderPage(currentPage);
+  const initialPage = pageNameFromHash();
+  if (window.location.hash !== `#${initialPage}`) window.history.replaceState({ page: initialPage }, "", `#${initialPage}`);
+  renderPage(initialPage);
 }
 
 function renderPage(pageName) {
@@ -225,20 +328,14 @@ function renderPage(pageName) {
     showMaintenance(currentProfile);
     return;
   }
-  if (pageName === "ekskul" && !canAccessEkskul(currentProfile)) pageName = "dashboard";
+  pageName = accessiblePageName(pageName);
   const page = views[pageName] || views.dashboard;
   currentPage = pageName in views ? pageName : "dashboard";
   pageContent.innerHTML = page.render(currentProfile || {});
   document.querySelector("#currentPageLabel").textContent = page.label;
   page.init?.(currentProfile || {});
   closeSidebar();
-
-  navButtons.forEach((button) => {
-    const isActive = button.dataset.page === currentPage;
-    button.classList.toggle("is-active", isActive);
-    if (isActive) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  });
+  updateNavigationSelection();
 }
 
 loginForm.addEventListener("submit", async (event) => {
@@ -266,7 +363,16 @@ togglePasswordButton.addEventListener("click", () => {
 });
 
 navButtons.forEach((button) => {
-  button.addEventListener("click", () => renderPage(button.dataset.page));
+  button.addEventListener("click", () => navigateTo(button.dataset.page));
+});
+
+navGroupToggleButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    const group = button.closest("[data-nav-group]");
+    const isExpanded = button.getAttribute("aria-expanded") === "true";
+    if (!isExpanded) navGroups.forEach((otherGroup) => { if (otherGroup !== group) setNavGroupExpanded(otherGroup, false); });
+    setNavGroupExpanded(group, !isExpanded);
+  });
 });
 
 sidebarToggle.addEventListener("click", () => {
@@ -279,12 +385,14 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSidebar();
 });
 desktopBreakpoint.addEventListener("change", closeSidebar);
+window.addEventListener("popstate", handleHistoryNavigation);
+window.addEventListener("hashchange", syncPageFromLocation);
 
-pageContent.addEventListener("click", (event) => {
+document.addEventListener("click", (event) => {
   const pageLink = event.target.closest("[data-page-link]");
   if (!pageLink) return;
   event.preventDefault();
-  renderPage(pageLink.dataset.pageLink);
+  navigateTo(pageLink.dataset.pageLink);
 });
 
 sidebarLogoutButton.addEventListener("click", async () => {
