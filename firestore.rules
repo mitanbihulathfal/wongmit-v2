@@ -143,6 +143,21 @@ service cloud.firestore {
       allow delete: if canManageExtracurricular(resource.data.extracurricularId);
     }
 
+    match /assessmentChapters/{chapterId} {
+      allow read: if activeUser();
+      allow create, update: if isAdmin() || isHeadmaster() || isGuru();
+      allow delete: if isAdmin() || isHeadmaster()
+        || (activeUser() && resource.data.get('createdByUid', '') == request.auth.uid);
+    }
+
+    match /assessmentScores/{scoreId} {
+      allow read: if activeUser();
+      allow create, update: if isAdmin() || isHeadmaster() || isGuru();
+      allow delete: if isAdmin() || isHeadmaster()
+        || (activeUser() && (resource.data.get('createdByUid', '') == request.auth.uid
+          || resource.data.get('updatedByUid', '') == request.auth.uid));
+    }
+
     match /activityLogs/{logId} {
       allow read, write: if isAdmin();
     }

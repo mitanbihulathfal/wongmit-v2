@@ -17,6 +17,7 @@ import { initMapel, renderMapel } from "./pages/mapel.js";
 import { initGuruMengajar, renderGuruMengajar } from "./pages/gurumengajar.js";
 import { initSiswa, renderSiswa } from "./pages/siswa.js";
 import { initEkskul, renderEkskul } from "./pages/ekskul.js";
+import { initPenilaian, renderPenilaian } from "./pages/penilaian.js";
 
 const views = {
   dashboard: { label: "Dashboard", render: renderDashboard, init: initDashboard },
@@ -28,6 +29,7 @@ const views = {
   absensi: { label: "Absensi", render: renderAbsensi, init: initAbsensi },
   rekap: { label: "Rekap", render: renderRekap, init: initRekap },
   ekskul: { label: "Ekstrakurikuler", render: renderEkskul, init: initEkskul },
+  penilaian: { label: "Penilaian", render: renderPenilaian, init: initPenilaian },
   pengaturan: { label: "Pengaturan", render: renderPengaturan, init: initPengaturan }
 };
 

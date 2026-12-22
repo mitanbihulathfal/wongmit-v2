@@ -1,0 +1,382 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { db } from "../firebase-init.js";
+
+const clean = (value) => String(value ?? "").trim();
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+const idForScore = (classId, subjectId, chapterId) => `${classId}_${subjectId}_${chapterId}`;
+
+function profileRoles(profile) {
+  return [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])].filter(Boolean).map((role) => clean(role).toLowerCase().replace(/[ _-]+/g, ""));
+}
+
+function hasHeadAccess(profile) {
+  return profileRoles(profile).some((role) => ["admin", "kepsek", "kepalasekolah"].includes(role));
+}
+
+function average(values) {
+  const numbers = values.map((value) => value === "" || value === null || value === undefined ? null : Number(value)).filter((value) => Number.isFinite(value));
+  return numbers.length ? numbers.reduce((sum, value) => sum + value, 0) / numbers.length : null;
+}
+
+function scoreLabel(value) {
+  return value === null || !Number.isFinite(value) ? "-" : Number(value).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+}
+
+function selectedOption(value, selected) {
+  return value === selected ? " selected" : "";
+}
+
+export function renderPenilaian() {
+  return `
+    <section class="assessment-page" aria-labelledby="assessmentTitle">
+      <header class="assessment-heading"><div><p class="page-eyebrow">AKADEMIK &amp; KEGIATAN</p><h1 id="assessmentTitle" class="page-title">Penilaian</h1><p class="page-description">Siapkan materi, catat nilai, lalu lihat rekap untuk RDM.</p></div></header>
+      <div id="assessmentNotice" class="assessment-notice" role="status" aria-live="polite"></div>
+      <div id="assessmentContent"></div>
+      <dialog id="assessmentChapterDialog" class="master-dialog assessment-dialog">
+        <form id="assessmentChapterForm" class="master-dialog-form">
+          <div class="master-dialog-header"><div><p class="page-eyebrow">PERSIAPAN MATERI</p><h2 id="assessmentDialogTitle">Tambah Bab</h2></div><button class="master-icon-button" type="button" data-assessment-action="close-dialog" aria-label="Tutup">×</button></div>
+          <div class="master-dialog-body">
+            <input id="assessmentChapterId" type="hidden">
+            <label class="master-field"><span>Kelas</span><select id="assessmentChapterClass" required></select></label>
+            <label class="master-field"><span>Mapel</span><select id="assessmentChapterSubject" required></select></label>
+            <label class="master-field"><span>Kode / No Urut Bab</span><input id="assessmentChapterOrder" type="text" maxlength="20" placeholder="1" required></label>
+            <label class="master-field"><span>Nama Bab / Materi</span><input id="assessmentChapterTitle" type="text" maxlength="120" placeholder="Bab I - Al-Qur'an" required></label>
+            <label class="master-field"><span>Tujuan Pembelajaran (TP / CP)</span><textarea id="assessmentChapterTp" rows="4" placeholder="Tuliskan tujuan pembelajaran bab ini..."></textarea></label>
+            <div class="assessment-ai-actions"><button class="master-secondary-button" type="button" data-assessment-action="copy-prompt">Salin Prompt AI</button><small>Salin prompt untuk digunakan di Gemini atau ChatGPT.</small></div>
+          </div>
+          <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-assessment-action="close-dialog">Batal</button><button class="master-primary-button" type="submit">Simpan Bab</button></div>
+        </form>
+      </dialog>
+      <section id="assessmentPrintArea" class="assessment-print-area" aria-label="Rekap nilai"></section>
+    </section>`;
+}
+
+export async function initPenilaian(profile) {
+  const content = document.querySelector("#assessmentContent");
+  const notice = document.querySelector("#assessmentNotice");
+  const dialog = document.querySelector("#assessmentChapterDialog");
+  if (!content || !notice || !dialog) return;
+
+  const userUid = profile.uid || profile.id || "";
+  const userName = profile.displayName || profile.name || "Pengguna";
+  const canSeeAll = hasHeadAccess(profile);
+  const state = {
+    classes: [], subjects: [], students: [], assignments: [], chapters: [], scores: [],
+    academicYear: "-", semester: "-", tab: "chapters", classId: "", subjectId: "", chapterId: "",
+    busy: false
+  };
+
+  function setNotice(message, isError = false) {
+    notice.textContent = message;
+    notice.classList.toggle("is-error", isError);
+  }
+
+  function availableClasses() {
+    if (canSeeAll) return state.classes;
+    const ids = new Set(state.assignments.filter((item) => item.teacherId === (profile.teacherId || userUid)).map((item) => item.classId));
+    return state.classes.filter((item) => ids.has(item.id));
+  }
+
+  function availableSubjects(classId = state.classId) {
+    if (canSeeAll) return state.subjects;
+    const ids = new Set(state.assignments.filter((item) => item.teacherId === (profile.teacherId || userUid) && (!classId || item.classId === classId)).map((item) => item.subjectId));
+    return state.subjects.filter((item) => ids.has(item.id));
+  }
+
+  function ensureFilters() {
+    const classes = availableClasses();
+    if (!classes.some((item) => item.id === state.classId)) state.classId = classes[0]?.id || "";
+    const subjects = availableSubjects(state.classId);
+    if (!subjects.some((item) => item.id === state.subjectId)) state.subjectId = subjects[0]?.id || "";
+    const chapters = state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId);
+    if (!chapters.some((item) => item.id === state.chapterId)) state.chapterId = chapters[0]?.id || "";
+  }
+
+  function classOptions() {
+    const classes = availableClasses();
+    return `<option value="">Pilih kelas</option>${classes.map((item) => `<option value="${escapeHtml(item.id)}"${selectedOption(item.id, state.classId)}>${escapeHtml(item.name)}</option>`).join("")}`;
+  }
+
+  function subjectOptions(classId = state.classId) {
+    const subjects = availableSubjects(classId);
+    return `<option value="">Pilih mapel</option>${subjects.map((item) => `<option value="${escapeHtml(item.id)}"${selectedOption(item.id, state.subjectId)}>${escapeHtml(item.name)}</option>`).join("")}`;
+  }
+
+  function chapterOptions() {
+    return `<option value="">Pilih bab</option>${state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).sort((a, b) => String(a.order).localeCompare(String(b.order), "id", { numeric: true })).map((item) => `<option value="${escapeHtml(item.id)}"${selectedOption(item.id, state.chapterId)}>${escapeHtml(item.order)}. ${escapeHtml(item.title)}</option>`).join("")}`;
+  }
+
+  function renderTabs() {
+    ensureFilters();
+    content.innerHTML = `
+      <div class="assessment-tabs" role="tablist" aria-label="Langkah penilaian">
+        <button type="button" role="tab" aria-selected="${state.tab === "chapters"}" class="assessment-tab${state.tab === "chapters" ? " is-active" : ""}" data-assessment-tab="chapters">1. Bab &amp; TP/CP</button>
+        <button type="button" role="tab" aria-selected="${state.tab === "scores"}" class="assessment-tab${state.tab === "scores" ? " is-active" : ""}" data-assessment-tab="scores">2. Input Nilai</button>
+        <button type="button" role="tab" aria-selected="${state.tab === "recap"}" class="assessment-tab${state.tab === "recap" ? " is-active" : ""}" data-assessment-tab="recap">3. Rekap Siap RDM</button>
+      </div>
+      ${state.tab === "chapters" ? renderChapterPanel() : state.tab === "scores" ? renderScorePanel() : renderRecapPanel()}`;
+  }
+
+  function renderFilter(includeChapter = false) {
+    return `<div class="assessment-filters">
+      <label><span>Kelas</span><select data-assessment-filter="class">${classOptions()}</select></label>
+      <label><span>Mapel</span><select data-assessment-filter="subject">${subjectOptions()}</select></label>
+      ${includeChapter ? `<label><span>Bab</span><select data-assessment-filter="chapter">${chapterOptions()}</select></label>` : ""}
+    </div>`;
+  }
+
+  function renderChapterPanel() {
+    const items = state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).sort((a, b) => String(a.order).localeCompare(String(b.order), "id", { numeric: true }));
+    return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Pilih kelas dan mapel, lalu tambahkan bab beserta tujuan pembelajarannya.</p>
+      ${renderFilter()}
+      <div class="assessment-toolbar"><div><h2>Daftar Bab</h2><p>Semester ${escapeHtml(state.semester)} · Tahun Ajaran ${escapeHtml(state.academicYear)}</p></div><button type="button" class="assessment-primary-button" data-assessment-action="add-chapter" ${!state.classId || !state.subjectId ? "disabled" : ""}>＋ Tambah Bab</button></div>
+      <div class="assessment-chapter-list">${items.length ? items.map((item) => `<article class="assessment-chapter-card"><div><span class="assessment-chapter-order">${escapeHtml(item.order)}</span><div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.tpText || "Belum ada TP/CP")}</p></div></div><div class="assessment-row-actions"><button type="button" data-assessment-action="edit-chapter" data-id="${escapeHtml(item.id)}">Edit</button><button type="button" class="is-danger" data-assessment-action="delete-chapter" data-id="${escapeHtml(item.id)}">Hapus</button></div></article>`).join("") : `<div class="assessment-empty">Belum ada bab untuk pilihan ini. Tekan “Tambah Bab” untuk mulai.</div>`}</div>
+    </section>`;
+  }
+
+  function renderScorePanel() {
+    const students = state.students.filter((item) => item.classId === state.classId).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+    const chapter = state.chapters.find((item) => item.id === state.chapterId);
+    const scoreDoc = state.scores.find((item) => item.id === idForScore(state.classId, state.subjectId, state.chapterId));
+    const savedScores = scoreDoc?.scores || {};
+    return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Isi nilai 0–100; kosongkan kolom jika siswa belum mengikuti penilaian.</p>
+      ${renderFilter(true)}
+      <div class="assessment-formula">Rata-rata Bab dihitung dari nilai yang diisi saja: (F1 + F2 + Sumatif) ÷ jumlah nilai terisi. Batas tuntas: 75.</div>
+      ${chapter ? `<div class="assessment-table-wrap"><table class="assessment-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th><th>F1 (Formatif 1)</th><th>F2 (Formatif 2)</th><th>Sumatif (SLM)</th><th>Rata-rata Bab</th></tr></thead><tbody>${students.length ? students.map((student, index) => {
+        const saved = savedScores[student.id] || {};
+        const avg = average([saved.f1, saved.f2, saved.sumatif]);
+        const formatInput = (key, label) => `<label class="sr-only" for="score-${index}-${key}">${label} ${escapeHtml(student.name)}</label><input id="score-${index}-${key}" class="assessment-score-input" type="number" min="0" max="100" step="0.01" inputmode="decimal" data-score-student="${escapeHtml(student.id)}" data-score-field="${key}" value="${saved[key] ?? ""}" aria-label="${label} ${escapeHtml(student.name)}">`;
+        return `<tr data-score-row="${escapeHtml(student.id)}"><td>${index + 1}</td><th scope="row" class="assessment-sticky-column"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn || "")}</small></th><td>${formatInput("f1", "Formatif 1")}</td><td>${formatInput("f2", "Formatif 2")}</td><td>${formatInput("sumatif", "Sumatif")}</td><td><span class="assessment-average ${avg === null ? "is-empty" : avg >= 75 ? "is-passed" : "is-remedial"}" data-score-average>${scoreLabel(avg)}</span></td></tr>`;
+      }).join("") : `<tr><td colspan="6" class="assessment-empty">Belum ada siswa aktif di kelas ini.</td></tr>`}</tbody></table></div>
+      <div class="assessment-save-row"><button type="button" class="assessment-primary-button" data-assessment-action="save-scores" ${state.busy ? "disabled" : ""}>${state.busy ? "Menyimpan..." : "Simpan Nilai"}</button></div>` : `<div class="assessment-empty">Pilih kelas, mapel, dan bab yang sudah dibuat untuk mengisi nilai.</div>`}
+    </section>`;
+  }
+
+  function renderRecapPanel() {
+    const classChapters = state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).sort((a, b) => String(a.order).localeCompare(String(b.order), "id", { numeric: true }));
+    const students = state.students.filter((item) => item.classId === state.classId).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+    const scoreByChapter = new Map(state.scores.map((item) => [item.chapterId, item.scores || {}]));
+    const rows = students.map((student, index) => {
+      const chapterValues = classChapters.map((chapter) => {
+        const score = scoreByChapter.get(chapter.id)?.[student.id];
+        return score && Number.isFinite(Number(score.avg)) ? Number(score.avg) : null;
+      });
+      return { student, index, chapterValues, finalAverage: average(chapterValues) };
+    });
+    return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Pilih kelas dan mapel untuk melihat nilai tiap bab; berkas Excel dapat diunduh untuk disalin ke RDM.</p>
+      ${renderFilter()}
+      <div class="assessment-toolbar assessment-recap-toolbar"><div><h2>Rekap Siap RDM</h2><p>Nilai akhir adalah rata-rata dari bab yang sudah dinilai.</p></div><div class="assessment-row-actions"><button type="button" class="master-secondary-button" data-assessment-action="export" ${classChapters.length ? "" : "disabled"}>Unduh Excel (.xlsx)</button><button type="button" class="master-secondary-button" data-assessment-action="print" ${classChapters.length ? "" : "disabled"}>Cetak / Print</button></div></div>
+      <div class="assessment-table-wrap"><table class="assessment-table assessment-recap-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${classChapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.length ? rows.map((row) => `<tr><td>${row.index + 1}</td><th scope="row" class="assessment-sticky-column">${escapeHtml(row.student.name)}</th>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td><strong>${scoreLabel(row.finalAverage)}</strong></td></tr>`).join("") : `<tr><td colspan="${Math.max(3, classChapters.length + 3)}" class="assessment-empty">Belum ada siswa aktif di kelas ini.</td></tr>`}</tbody></table></div>
+    </section>`;
+  }
+
+  function openChapterDialog(chapter = null) {
+    if (!state.classId || !state.subjectId) return setNotice("Pilih kelas dan mapel terlebih dahulu.", true);
+    document.querySelector("#assessmentDialogTitle").textContent = chapter ? "Edit Bab" : "Tambah Bab";
+    document.querySelector("#assessmentChapterId").value = chapter?.id || "";
+    document.querySelector("#assessmentChapterClass").innerHTML = classOptions();
+    document.querySelector("#assessmentChapterSubject").innerHTML = subjectOptions();
+    document.querySelector("#assessmentChapterClass").value = chapter?.classId || state.classId;
+    document.querySelector("#assessmentChapterSubject").value = chapter?.subjectId || state.subjectId;
+    document.querySelector("#assessmentChapterOrder").value = chapter?.order || String(state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).length + 1);
+    document.querySelector("#assessmentChapterTitle").value = chapter?.title || "";
+    document.querySelector("#assessmentChapterTp").value = chapter?.tpText || "";
+    dialog.showModal();
+  }
+
+  async function loadData() {
+    setNotice("Memuat data penilaian...");
+    const [classSnap, subjectSnap, studentSnap, assignmentSnap, chapterSnap, scoreSnap, academicSnap] = await Promise.all([
+      getDocs(collection(db, "classes")), getDocs(collection(db, "subjects")), getDocs(collection(db, "students")),
+      getDocs(collection(db, "teachingAssignments")), getDocs(collection(db, "assessmentChapters")), getDocs(collection(db, "assessmentScores")), getDoc(doc(db, "settings", "academic"))
+    ]);
+    const active = (snapshot) => (snapshot.data().status || "Aktif") === "Aktif";
+    state.classes = classSnap.docs.filter(active).map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id }));
+    state.classes.sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
+    state.subjects = subjectSnap.docs.filter(active).map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id }));
+    state.subjects.sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+    state.students = studentSnap.docs.filter(active).map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || "Tanpa Nama", nisn: snapshot.data().nisn || "", classId: snapshot.data().classId || "" }));
+    state.assignments = assignmentSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })).filter((item) => (item.status || "Aktif") === "Aktif");
+    state.chapters = chapterSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+    state.scores = scoreSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+    const academic = academicSnap.exists() ? academicSnap.data() : {};
+    state.academicYear = academic.academicYear || "-";
+    state.semester = academic.semester || "-";
+    renderTabs();
+    setNotice("");
+  }
+
+  function currentScorePayload() {
+    const scores = {};
+    const inputs = [...content.querySelectorAll("[data-score-student]")];
+    for (const input of inputs) {
+      const value = input.value.trim();
+      if (value !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)) {
+        input.focus();
+        throw new Error("Nilai harus di antara 0 sampai 100.");
+      }
+      const studentId = input.dataset.scoreStudent;
+      scores[studentId] ||= { f1: null, f2: null, sumatif: null, avg: null };
+      scores[studentId][input.dataset.scoreField] = value === "" ? null : Number(value);
+    }
+    Object.values(scores).forEach((item) => { item.avg = average([item.f1, item.f2, item.sumatif]); });
+    return scores;
+  }
+
+  content.addEventListener("click", async (event) => {
+    const tab = event.target.closest("[data-assessment-tab]");
+    if (tab) { state.tab = tab.dataset.assessmentTab; renderTabs(); return; }
+    const actionButton = event.target.closest("[data-assessment-action]");
+    if (!actionButton) return;
+    const action = actionButton.dataset.assessmentAction;
+    try {
+      if (action === "add-chapter") openChapterDialog();
+      if (action === "edit-chapter") openChapterDialog(state.chapters.find((item) => item.id === actionButton.dataset.id));
+      if (action === "delete-chapter") {
+        const chapter = state.chapters.find((item) => item.id === actionButton.dataset.id);
+        if (!chapter || !confirm(`Hapus bab “${chapter.title}”? Nilai yang sudah tersimpan untuk bab ini juga akan dihapus.`)) return;
+        const relatedScore = state.scores.find((item) => item.id === idForScore(chapter.classId, chapter.subjectId, chapter.id));
+        const batch = writeBatch(db);
+        if (relatedScore) batch.delete(doc(db, "assessmentScores", relatedScore.id));
+        batch.delete(doc(db, "assessmentChapters", chapter.id));
+        await batch.commit();
+        state.scores = state.scores.filter((item) => item.id !== relatedScore?.id);
+        state.chapters = state.chapters.filter((item) => item.id !== chapter.id);
+        renderTabs(); setNotice("Bab dan nilainya berhasil dihapus.");
+      }
+      if (action === "save-scores") {
+        if (!state.classId || !state.subjectId || !state.chapterId) return setNotice("Pilih kelas, mapel, dan bab terlebih dahulu.", true);
+        const scores = currentScorePayload();
+        state.busy = true; renderTabs();
+        const scoreId = idForScore(state.classId, state.subjectId, state.chapterId);
+        const existingScore = state.scores.find((item) => item.id === scoreId);
+        const payload = { classId: state.classId, subjectId: state.subjectId, chapterId: state.chapterId, academicYear: state.academicYear, semester: state.semester, scores, createdByUid: existingScore?.createdByUid || userUid, updatedByUid: userUid, updatedByName: userName, updatedAt: serverTimestamp() };
+        await setDoc(doc(db, "assessmentScores", scoreId), payload);
+        state.scores = [...state.scores.filter((item) => item.id !== scoreId), { id: scoreId, ...payload, updatedAt: new Date() }];
+        state.busy = false; renderTabs(); setNotice("Nilai berhasil disimpan.");
+      }
+      if (action === "export") exportRecap();
+      if (action === "print") { preparePrint(); window.print(); }
+    } catch (error) {
+      state.busy = false;
+      renderTabs();
+      setNotice(error.message || "Belum berhasil. Silakan coba lagi.", true);
+      console.error(error);
+    }
+  });
+
+  content.addEventListener("input", (event) => {
+    const input = event.target.closest("[data-score-student]");
+    if (!input) return;
+    const row = input.closest("tr");
+    const values = [...row.querySelectorAll("[data-score-field]")].map((item) => item.value);
+    const avg = average(values);
+    const output = row.querySelector("[data-score-average]");
+    output.textContent = scoreLabel(avg);
+    output.className = `assessment-average ${avg === null ? "is-empty" : avg >= 75 ? "is-passed" : "is-remedial"}`;
+  });
+
+  content.addEventListener("change", (event) => {
+    const filter = event.target.closest("[data-assessment-filter]");
+    if (!filter) return;
+    if (filter.dataset.assessmentFilter === "class") { state.classId = filter.value; state.subjectId = ""; state.chapterId = ""; }
+    if (filter.dataset.assessmentFilter === "subject") { state.subjectId = filter.value; state.chapterId = ""; }
+    if (filter.dataset.assessmentFilter === "chapter") state.chapterId = filter.value;
+    renderTabs();
+  });
+
+  const chapterForm = document.querySelector("#assessmentChapterForm");
+  chapterForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const chapterId = document.querySelector("#assessmentChapterId").value;
+    const payload = {
+      classId: document.querySelector("#assessmentChapterClass").value,
+      subjectId: document.querySelector("#assessmentChapterSubject").value,
+      academicYear: state.academicYear,
+      semester: state.semester,
+      order: document.querySelector("#assessmentChapterOrder").value.trim(),
+      title: document.querySelector("#assessmentChapterTitle").value.trim(),
+      tpText: document.querySelector("#assessmentChapterTp").value.trim(),
+      updatedAt: serverTimestamp()
+    };
+    if (!payload.classId || !payload.subjectId || !payload.order || !payload.title) return setNotice("Kelas, mapel, urutan, dan nama bab harus diisi.", true);
+    try {
+      if (chapterId) {
+        await updateDoc(doc(db, "assessmentChapters", chapterId), payload);
+        state.chapters = state.chapters.map((item) => item.id === chapterId ? { ...item, ...payload } : item);
+      } else {
+        const newDoc = doc(collection(db, "assessmentChapters"));
+        const newChapter = { ...payload, createdByUid: userUid, createdByName: userName, createdAt: serverTimestamp() };
+        await setDoc(newDoc, newChapter);
+        state.chapters.push({ id: newDoc.id, ...newChapter });
+        state.chapterId = newDoc.id;
+      }
+      dialog.close(); renderTabs(); setNotice("Bab berhasil disimpan.");
+    } catch (error) { setNotice(error.message || "Bab belum berhasil disimpan.", true); }
+  });
+
+  dialog.addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-assessment-action]")?.dataset.assessmentAction;
+    if (action === "close-dialog") dialog.close();
+    if (action === "copy-prompt") {
+      const className = state.classes.find((item) => item.id === document.querySelector("#assessmentChapterClass").value)?.name || "";
+      const subjectName = state.subjects.find((item) => item.id === document.querySelector("#assessmentChapterSubject").value)?.name || "";
+      const title = document.querySelector("#assessmentChapterTitle").value.trim() || "(isi nama bab)";
+      const prompt = `Bantu saya menyusun Tujuan Pembelajaran (TP/CP) yang jelas dan terukur untuk kelas ${className}, mata pelajaran ${subjectName}, materi ${title}. Gunakan bahasa sederhana dan sesuai kurikulum madrasah.`;
+      try { await navigator.clipboard.writeText(prompt); setNotice("Prompt berhasil disalin."); }
+      catch { setNotice(prompt); }
+    }
+  });
+
+  dialog.addEventListener("change", (event) => {
+    if (event.target.id !== "assessmentChapterClass") return;
+    const subjectSelect = document.querySelector("#assessmentChapterSubject");
+    subjectSelect.innerHTML = subjectOptions(event.target.value);
+  });
+
+  function recapRows() {
+    const chapters = state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).sort((a, b) => String(a.order).localeCompare(String(b.order), "id", { numeric: true }));
+    const students = state.students.filter((item) => item.classId === state.classId).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
+    const scoreByChapter = new Map(state.scores.map((item) => [item.chapterId, item.scores || {}]));
+    return { chapters, rows: students.map((student, index) => {
+      const chapterValues = chapters.map((chapter) => {
+        const score = scoreByChapter.get(chapter.id)?.[student.id];
+        return score && Number.isFinite(Number(score.avg)) ? Number(score.avg) : null;
+      });
+      return { student, index, chapterValues, finalAverage: average(chapterValues) };
+    }) };
+  }
+
+  function preparePrint() {
+    const { chapters, rows } = recapRows();
+    const className = state.classes.find((item) => item.id === state.classId)?.name || "-";
+    const subjectName = state.subjects.find((item) => item.id === state.subjectId)?.name || "-";
+    document.querySelector("#assessmentPrintArea").innerHTML = `<h1>REKAP NILAI SIAP RDM</h1><p>Kelas: ${escapeHtml(className)} · Mapel: ${escapeHtml(subjectName)} · Tahun Ajaran: ${escapeHtml(state.academicYear)} · Semester: ${escapeHtml(state.semester)}</p><table><thead><tr><th>No</th><th>Nama Siswa</th>${chapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.index + 1}</td><td>${escapeHtml(row.student.name)}</td>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td>${scoreLabel(row.finalAverage)}</td></tr>`).join("")}</tbody></table><p>Disiapkan oleh: ${escapeHtml(userName)}</p>`;
+  }
+
+  function exportRecap() {
+    if (!window.XLSX) return setNotice("Fitur Excel belum siap. Silakan gunakan Cetak / Print.", true);
+    const { chapters, rows } = recapRows();
+    const data = [["No", "Nama Siswa", ...chapters.map((chapter) => `${chapter.order}. ${chapter.title}`), "Rata-rata Akhir (RDM)"]];
+    rows.forEach((row) => data.push([row.index + 1, row.student.name, ...row.chapterValues.map((value) => value ?? ""), row.finalAverage ?? ""]));
+    const sheet = window.XLSX.utils.aoa_to_sheet(data);
+    sheet["!cols"] = [{ wch: 6 }, { wch: 30 }, ...chapters.map(() => ({ wch: 20 })), { wch: 24 }];
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Rekap RDM");
+    const className = state.classes.find((item) => item.id === state.classId)?.name || "Semua";
+    window.XLSX.writeFile(workbook, `Rekap_RDM_${className}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+
+  try { await loadData(); }
+  catch (error) { setNotice("Data penilaian belum dapat dimuat. Periksa akses internet atau hubungi admin.", true); console.error(error); }
+}
