@@ -37,11 +37,20 @@ function selectedOption(value, selected) {
   return value === selected ? " selected" : "";
 }
 
+function homeworkDueDateLabel(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean(value));
+  if (!match) return "";
+  const [, year, month, day] = match;
+  const date = new Date(Number(year), Number(month) - 1, Number(day), 12);
+  if (date.getFullYear() !== Number(year) || date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return "";
+  return new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(date);
+}
+
 function defaultStages() {
   return [
-    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama.", homework: "" },
-    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan.", homework: "" },
-    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab.", homework: "" }
+    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama.", homework: "", homeworkDueDate: "", homeworkDone: false },
+    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan.", homework: "", homeworkDueDate: "", homeworkDone: false },
+    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab.", homework: "", homeworkDueDate: "", homeworkDone: false }
   ];
 }
 
@@ -52,7 +61,9 @@ function stagesForChapter(chapter) {
     label: clean(stage.label) || `Pertemuan ${index + 1}`,
     type: stage.type === "Sumatif" ? "Sumatif" : "Formatif",
     guide: clean(stage.guide),
-    homework: clean(stage.homework)
+    homework: clean(stage.homework),
+    homeworkDueDate: clean(stage.homeworkDueDate),
+    homeworkDone: stage.homeworkDone === true
   }));
 }
 
@@ -139,10 +150,16 @@ export async function initPenilaian(profile) {
   const userName = profile.displayName || profile.name || "Pengguna";
   const canSeeAll = hasHeadAccess(profile);
   const initialTab = sessionStorage.getItem("assessment.initialTab");
+  const initialClassId = sessionStorage.getItem("assessment.initialClassId") || "";
+  const initialSubjectId = sessionStorage.getItem("assessment.initialSubjectId") || "";
+  const initialChapterId = sessionStorage.getItem("assessment.initialChapterId") || "";
   if (initialTab) sessionStorage.removeItem("assessment.initialTab");
+  sessionStorage.removeItem("assessment.initialClassId");
+  sessionStorage.removeItem("assessment.initialSubjectId");
+  sessionStorage.removeItem("assessment.initialChapterId");
   const state = {
     classes: [], subjects: [], students: [], assignments: [], chapters: [], scores: [],
-    academicYear: "-", semester: "-", tab: initialTab === "scores" ? "scores" : "chapters", classId: "", subjectId: "", chapterId: "",
+    academicYear: "-", semester: "-", tab: initialTab === "scores" ? "scores" : "chapters", classId: initialClassId, subjectId: initialSubjectId, chapterId: initialChapterId,
     busy: false, homeworkEditorOpen: false, homeworkStageId: "", dialogStageBaseline: []
   };
 
@@ -229,12 +246,13 @@ export async function initPenilaian(profile) {
       <div class="assessment-formula">Formatif = nilai proses harian (tugas, praktik, atau hafalan). Sumatif = nilai ulangan akhir bab. Rata-rata Bab siap disalin ke kolom Sumatif di RDM; nilainya dihitung dari semua tahapan yang sudah diisi.</div>
       ${chapter ? `<article class="assessment-chapter-info"><div><span class="assessment-info-kicker">BAB YANG DINILAI</span><h2>${escapeHtml(chapter.title)}</h2><p><strong>TP Global:</strong> ${escapeHtml(chapter.tpText || "Belum diisi")}</p></div><div><details class="assessment-guide-details"><summary>Panduan Penilaian per Pertemuan &mdash; Lihat selengkapnya</summary><ul>${stages.map((stage) => `<li><strong>${escapeHtml(stage.label)}</strong> <span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span>${stage.guide ? ` <span class="assessment-stage-guide">- ${escapeHtml(stage.guide)}</span>` : ""}</li>`).join("")}</ul></details></div></article>
       <section class="assessment-homework-area" aria-label="Pengelolaan PR">
-        <div class="assessment-homework-toolbar">${homeworkStages.length ? `<aside class="assessment-homework-reminder" aria-label="Pengingat PR"><strong>Pengingat PR / Tugas Rumah</strong><ul>${homeworkStages.map((stage) => `<li><strong>${escapeHtml(stage.label)}:</strong> ${escapeHtml(stage.homework)}</li>`).join("")}</ul></aside>` : ""}
+        <div class="assessment-homework-toolbar">${homeworkStages.length ? `<aside class="assessment-homework-reminder" aria-label="Pengingat PR"><strong>Pengingat PR / Tugas Rumah</strong><ul>${homeworkStages.map((stage) => `<li class="${stage.homeworkDone ? "is-done" : ""}"><div><span><strong>${escapeHtml(stage.label)}:</strong> ${escapeHtml(stage.homework)}</span>${homeworkDueDateLabel(stage.homeworkDueDate) ? `<small>Disetorkan: ${escapeHtml(homeworkDueDateLabel(stage.homeworkDueDate))}</small>` : ""}</div><button type="button" data-assessment-action="toggle-homework-done" data-stage-id="${escapeHtml(stage.id)}" data-homework-done="${stage.homeworkDone}">${stage.homeworkDone ? "Batal Selesai" : "✓ PR Selesai"}</button></li>`).join("")}</ul></aside>` : ""}
           <button type="button" class="assessment-homework-action" data-assessment-action="toggle-homework">${homeworkStages.length ? "Kelola PR" : "+ Catat PR"}</button>
         </div>
         ${state.homeworkEditorOpen ? `<form class="assessment-homework-form" data-homework-form>
           <label><span>Pilih Tahapan/Pertemuan</span><select data-homework-stage required>${stages.map((stage) => `<option value="${escapeHtml(stage.id)}"${selectedOption(stage.id, selectedHomeworkStage?.id)}>${escapeHtml(stage.label)}</option>`).join("")}</select></label>
           <label><span>Isi PR / Tugas Rumah</span><input type="text" data-homework-value maxlength="300" placeholder="Contoh: Hafalkan ayat 6–11 di rumah." value="${escapeHtml(selectedHomeworkStage?.homework || "")}"></label>
+          <label><span>Tanggal Penyetoran / Dibahas</span><input type="date" data-homework-date value="${escapeHtml(selectedHomeworkStage?.homeworkDueDate || "")}"></label>
           <div class="assessment-homework-form-actions"><button type="submit" class="assessment-primary-button">Simpan PR</button><button type="button" class="master-secondary-button" data-assessment-action="cancel-homework">Batal</button></div>
         </form>` : ""}
       </section>
@@ -378,6 +396,24 @@ export async function initPenilaian(profile) {
         renderTabs();
       }
       if (action === "cancel-homework") { state.homeworkEditorOpen = false; renderTabs(); }
+      if (action === "toggle-homework-done") {
+        const chapter = state.chapters.find((item) => item.id === state.chapterId);
+        const stages = stagesForChapter(chapter);
+        const stageIndex = stages.findIndex((stage) => stage.id === actionButton.dataset.stageId);
+        if (!chapter || stageIndex < 0) return setNotice("Bab dan tahapan PR tidak ditemukan.", true);
+        const stageRecords = Array.isArray(chapter.stages) && chapter.stages.length ? chapter.stages : stages;
+        const homeworkDone = actionButton.dataset.homeworkDone !== "true";
+        const updatedStages = stageRecords.map((stage, index) => ({
+          ...stage,
+          homework: clean(stage.homework),
+          homeworkDueDate: clean(stage.homeworkDueDate),
+          homeworkDone: index === stageIndex ? homeworkDone : stage.homeworkDone === true
+        }));
+        await updateDoc(doc(db, "assessmentChapters", chapter.id), { stages: updatedStages, updatedAt: serverTimestamp() });
+        state.chapters = state.chapters.map((item) => item.id === chapter.id ? { ...item, stages: updatedStages } : item);
+        renderTabs();
+        setNotice(homeworkDone ? "PR ditandai selesai." : "Status selesai PR dibatalkan.");
+      }
       if (action === "delete-chapter") {
         const chapter = state.chapters.find((item) => item.id === actionButton.dataset.id);
         if (!chapter || !confirm(`Hapus bab “${chapter.title}”? Nilai yang sudah tersimpan untuk bab ini juga akan dihapus.`)) return;
@@ -428,7 +464,9 @@ export async function initPenilaian(profile) {
       const chapter = state.chapters.find((item) => item.id === state.chapterId);
       const stage = stagesForChapter(chapter).find((item) => item.id === homeworkStage.value);
       const homeworkInput = content.querySelector("[data-homework-value]");
+      const homeworkDateInput = content.querySelector("[data-homework-date]");
       if (homeworkInput) homeworkInput.value = stage?.homework || "";
+      if (homeworkDateInput) homeworkDateInput.value = stage?.homeworkDueDate || "";
       state.homeworkStageId = homeworkStage.value;
       return;
     }
@@ -447,8 +485,16 @@ export async function initPenilaian(profile) {
     const chapterId = document.querySelector("#assessmentChapterId").value;
     const editorStages = readStageEditorRows();
     const existingChapter = state.chapters.find((item) => item.id === chapterId);
-    const existingHomework = new Map(stagesForChapter(existingChapter).map((stage) => [stage.id, stage.homework]));
-    const stages = editorStages.map((stage) => ({ ...stage, homework: existingHomework.get(stage.id) || "" }));
+    const existingHomework = new Map(stagesForChapter(existingChapter).map((stage) => [stage.id, stage]));
+    const stages = editorStages.map((stage) => {
+      const previous = existingHomework.get(stage.id);
+      return {
+        ...stage,
+        homework: previous?.homework || "",
+        homeworkDueDate: previous?.homeworkDueDate || "",
+        homeworkDone: previous?.homeworkDone === true
+      };
+    });
     const payload = {
       classId: document.querySelector("#assessmentChapterClass").value,
       subjectId: document.querySelector("#assessmentChapterSubject").value,
@@ -487,13 +533,20 @@ export async function initPenilaian(profile) {
     const chapter = state.chapters.find((item) => item.id === state.chapterId);
     const stageId = form.querySelector("[data-homework-stage]").value;
     const homework = form.querySelector("[data-homework-value]").value.trim();
+    const homeworkDueDate = form.querySelector("[data-homework-date]").value;
     const stages = stagesForChapter(chapter);
     const selectedStageIndex = stages.findIndex((stage) => stage.id === stageId);
     if (!chapter || selectedStageIndex < 0) return setNotice("Bab dan tahapan PR tidak ditemukan.", true);
     const stageRecords = Array.isArray(chapter.stages) && chapter.stages.length ? chapter.stages : stages;
+    const previousStage = stages[selectedStageIndex];
+    const homeworkDone = previousStage.homework === homework && previousStage.homeworkDueDate === homeworkDueDate
+      ? previousStage.homeworkDone
+      : false;
     const updatedStages = stageRecords.map((stage, index) => ({
       ...stage,
-      homework: index === selectedStageIndex ? homework : clean(stage.homework)
+      homework: index === selectedStageIndex ? homework : clean(stage.homework),
+      homeworkDueDate: index === selectedStageIndex ? homeworkDueDate : clean(stage.homeworkDueDate),
+      homeworkDone: index === selectedStageIndex ? homeworkDone : stage.homeworkDone === true
     }));
     const submitButton = form.querySelector('[type="submit"]');
     submitButton.disabled = true;

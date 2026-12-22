@@ -4,9 +4,13 @@ import {
   getDoc,
   getDocs,
   query,
-  where
+  where,
+  updateDoc,
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
+
+let dashboardHomeworkTimer = null;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -23,6 +27,28 @@ function localDateString(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function hasHeadAccess(profile) {
+  return [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])]
+    .filter(Boolean)
+    .map((role) => String(role).trim().toLowerCase().replace(/[ _-]+/g, ""))
+    .some((role) => ["admin", "kepsek", "kepalasekolah"].includes(role));
+}
+
+function homeworkReminderWindow(dueDateValue, now = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dueDateValue ?? ""));
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const dueDate = new Date(Number(year), Number(month) - 1, Number(day), 12, 30, 0, 0);
+  if (dueDate.getFullYear() !== Number(year) || dueDate.getMonth() !== Number(month) - 1 || dueDate.getDate() !== Number(day)) return null;
+  const reminderStart = new Date(Number(year), Number(month) - 1, Number(day) - 1, 18, 0, 0, 0);
+  return {
+    dateLabel: new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(dueDate),
+    timeLabel: localDateString(now) === String(dueDateValue) ? "Hari ini · s.d. 12:30" : "Besok",
+    active: now >= reminderStart && now <= dueDate,
+    nextTransition: now < reminderStart ? reminderStart : now <= dueDate ? new Date(dueDate.getTime() + 1) : null
+  };
 }
 
 function greetingForHour(hour) {
@@ -69,6 +95,12 @@ export function renderDashboard(profile) {
         <article class="dashboard-stat-card dashboard-stat-card--attendance" data-dashboard-attendance-jump role="button" tabindex="0" aria-label="Gulir ke daftar Absensi Hari Ini"><span class="dashboard-stat-icon" aria-hidden="true">✓</span><div><small>Diabsen Hari Ini</small><strong id="dashboardAttendanceProgress">-</strong></div></article>
       </div>
 
+      <section id="dashboardHomeworkSection" class="dashboard-homework-section" aria-labelledby="dashboardHomeworkTitle" hidden>
+        <div class="dashboard-section-heading"><div><h2 id="dashboardHomeworkTitle">Pengingat PR</h2><p>PR yang perlu diingatkan menjelang waktu penyetoran.</p></div></div>
+        <div id="dashboardHomeworkList" class="dashboard-homework-list"></div>
+      </section>
+      <p id="dashboardHomeworkStatus" class="dashboard-homework-status" role="status" aria-live="polite" hidden></p>
+
       <section id="dashboardAttendanceSection" class="dashboard-attendance-section" aria-labelledby="dashboardAttendanceTitle">
         <div class="dashboard-section-heading"><div><h2 id="dashboardAttendanceTitle">Absensi Hari Ini</h2><p id="dashboardAttendanceDate"></p></div><span id="dashboardAttendanceStatus" class="master-count">Memuat progres...</span></div>
         <div id="dashboardAttendanceList" class="dashboard-attendance-list"><div class="dashboard-empty">Memuat progres absensi...</div></div>
@@ -100,8 +132,14 @@ export function initDashboard(profile) {
   const attendanceStatusElement = document.querySelector("#dashboardAttendanceStatus");
   const attendanceSectionElement = document.querySelector("#dashboardAttendanceSection");
   const attendanceListElement = document.querySelector("#dashboardAttendanceList");
+  const homeworkSectionElement = document.querySelector("#dashboardHomeworkSection");
+  const homeworkListElement = document.querySelector("#dashboardHomeworkList");
+  const homeworkStatusElement = document.querySelector("#dashboardHomeworkStatus");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
   const homeworkShortcut = document.querySelector("[data-homework-shortcut]");
+  let homeworkChaptersById = new Map();
+  let homeworkClassNames = new Map();
+  let homeworkSubjectNames = new Map();
   let attendanceHighlightTimer = null;
 
   function scrollToAttendanceList() {
@@ -116,7 +154,12 @@ export function initDashboard(profile) {
   }
 
   attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
-  homeworkShortcut?.addEventListener("click", () => sessionStorage.setItem("assessment.initialTab", "scores"));
+  homeworkShortcut?.addEventListener("click", () => {
+    sessionStorage.setItem("assessment.initialTab", "scores");
+    sessionStorage.removeItem("assessment.initialClassId");
+    sessionStorage.removeItem("assessment.initialSubjectId");
+    sessionStorage.removeItem("assessment.initialChapterId");
+  });
   attendanceJumpCard?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
@@ -142,6 +185,133 @@ export function initDashboard(profile) {
       year: "numeric"
     }).format(new Date());
   }
+
+  function renderHomeworkReminders(chapters) {
+    const now = new Date();
+    let nextTransition = null;
+    const items = chapters.flatMap((chapter) => (Array.isArray(chapter.stages) ? chapter.stages : [])
+      .map((stage, index) => {
+        const homework = String(stage.homework ?? "").trim();
+        const window = homeworkReminderWindow(stage.homeworkDueDate, now);
+        if (!homework || stage.homeworkDone === true || !window) return null;
+        if (window.nextTransition && (!nextTransition || window.nextTransition < nextTransition)) nextTransition = window.nextTransition;
+        if (!window.active) return null;
+        return {
+          chapter,
+          stageId: String(stage.id ?? "").trim() || `stage_${index + 1}`,
+          stageIndex: index,
+          stageLabel: String(stage.label ?? "").trim() || `Pertemuan ${index + 1}`,
+          homework,
+          homeworkDueDate: stage.homeworkDueDate,
+          ...window
+        };
+      })
+      .filter(Boolean));
+    items.sort((a, b) => a.homeworkDueDate.localeCompare(b.homeworkDueDate) || a.stageLabel.localeCompare(b.stageLabel, "id"));
+    homeworkSectionElement.hidden = items.length === 0;
+    homeworkListElement.innerHTML = items.map((item) => {
+      const chapterTitle = `${item.chapter.order ? `${item.chapter.order}. ` : ""}${item.chapter.title || "Bab"}`;
+      const className = homeworkClassNames.get(item.chapter.classId) || item.chapter.classId || "-";
+      const subjectName = homeworkSubjectNames.get(item.chapter.subjectId) || item.chapter.subjectId || "-";
+      return `<article class="dashboard-homework-card">
+        <div class="dashboard-homework-meta"><strong>${escapeHtml(className)}</strong> · ${escapeHtml(subjectName)} · ${escapeHtml(chapterTitle)} · ${escapeHtml(item.stageLabel)}</div>
+        <p class="dashboard-homework-task">${escapeHtml(item.homework)}</p>
+        <div class="dashboard-homework-footer"><span class="dashboard-homework-time">${escapeHtml(item.timeLabel)} · ${escapeHtml(item.dateLabel)}</span>
+          <div class="dashboard-homework-actions"><a href="#penilaian" class="dashboard-homework-open" data-page-link="penilaian" data-homework-open data-class-id="${escapeHtml(item.chapter.classId)}" data-subject-id="${escapeHtml(item.chapter.subjectId)}" data-chapter-id="${escapeHtml(item.chapter.id)}">Buka Nilai</a>
+            <button type="button" data-homework-complete data-chapter-id="${escapeHtml(item.chapter.id)}" data-stage-id="${escapeHtml(item.stageId)}">✓ Selesai / Sudah Disetorkan</button>
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+    if (dashboardHomeworkTimer !== null) clearTimeout(dashboardHomeworkTimer);
+    if (nextTransition && homeworkSectionElement.isConnected) {
+      const delay = Math.max(0, Math.min(nextTransition.getTime() - now.getTime(), 2147483647));
+      dashboardHomeworkTimer = setTimeout(() => {
+        if (homeworkSectionElement.isConnected) renderHomeworkReminders(chapters);
+      }, delay);
+    } else {
+      dashboardHomeworkTimer = null;
+    }
+  }
+
+  async function loadHomeworkReminders(assignments, classNames, subjectNames) {
+    homeworkClassNames = classNames;
+    homeworkSubjectNames = subjectNames;
+    homeworkStatusElement.hidden = true;
+    homeworkStatusElement.textContent = "";
+    try {
+      let chapterSnapshots;
+      if (hasHeadAccess(profile)) {
+        chapterSnapshots = (await getDocs(collection(db, "assessmentChapters"))).docs;
+      } else {
+        const teacherId = profile.teacherId || profile.uid || "";
+        const assignedPairs = new Map(assignments
+          .filter((item) => item.teacherId === teacherId && item.classId && item.subjectId)
+          .map((item) => [`${item.classId}|${item.subjectId}`, { classId: item.classId, subjectId: item.subjectId }]));
+        const snapshotsById = new Map();
+        await Promise.all([...assignedPairs.values()].map(async (pair) => {
+          const snapshot = await getDocs(query(
+            collection(db, "assessmentChapters"),
+            where("classId", "==", pair.classId),
+            where("subjectId", "==", pair.subjectId)
+          ));
+          snapshot.docs.forEach((chapterSnapshot) => snapshotsById.set(chapterSnapshot.id, chapterSnapshot));
+        }));
+        chapterSnapshots = [...snapshotsById.values()];
+      }
+      const chapters = chapterSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+      homeworkChaptersById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
+      renderHomeworkReminders(chapters);
+    } catch (error) {
+      homeworkSectionElement.hidden = true;
+      homeworkStatusElement.textContent = "Pengingat PR belum dapat dimuat.";
+      homeworkStatusElement.hidden = false;
+      console.error(error);
+    }
+  }
+
+  homeworkListElement.addEventListener("click", async (event) => {
+    const openLink = event.target.closest("[data-homework-open]");
+    if (openLink) {
+      sessionStorage.setItem("assessment.initialTab", "scores");
+      sessionStorage.setItem("assessment.initialClassId", openLink.dataset.classId);
+      sessionStorage.setItem("assessment.initialSubjectId", openLink.dataset.subjectId);
+      sessionStorage.setItem("assessment.initialChapterId", openLink.dataset.chapterId);
+      return;
+    }
+    const completeButton = event.target.closest("[data-homework-complete]");
+    if (!completeButton) return;
+    const chapter = homeworkChaptersById.get(completeButton.dataset.chapterId);
+    const rawStages = Array.isArray(chapter?.stages) ? chapter.stages : [];
+    const stageIndex = rawStages.findIndex((stage, index) => (String(stage.id ?? "").trim() || `stage_${index + 1}`) === completeButton.dataset.stageId);
+    if (!chapter || stageIndex < 0) {
+      homeworkStatusElement.textContent = "Bab dan tahapan PR tidak ditemukan.";
+      homeworkStatusElement.hidden = false;
+      return;
+    }
+    completeButton.disabled = true;
+    completeButton.textContent = "Menyimpan...";
+    const updatedStages = rawStages.map((stage, index) => ({
+      ...stage,
+      homework: String(stage.homework ?? "").trim(),
+      homeworkDueDate: String(stage.homeworkDueDate ?? "").trim(),
+      homeworkDone: index === stageIndex ? true : stage.homeworkDone === true
+    }));
+    try {
+      await updateDoc(doc(db, "assessmentChapters", chapter.id), { stages: updatedStages, updatedAt: serverTimestamp() });
+      const updatedChapter = { ...chapter, stages: updatedStages };
+      homeworkChaptersById.set(chapter.id, updatedChapter);
+      homeworkStatusElement.hidden = true;
+      homeworkStatusElement.textContent = "";
+      renderHomeworkReminders([...homeworkChaptersById.values()]);
+    } catch (error) {
+      completeButton.disabled = false;
+      completeButton.textContent = "✓ Selesai / Sudah Disetorkan";
+      homeworkStatusElement.textContent = "PR belum berhasil ditandai selesai. Silakan coba lagi.";
+      homeworkStatusElement.hidden = false;
+      console.error(error);
+    }
+  });
 
   async function loadDashboard() {
     setStatus("Memuat dashboard...");
@@ -173,6 +343,7 @@ export function initDashboard(profile) {
       const classNameById = new Map(classSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
       const subjectNameById = new Map(subjectSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
       const activeClassIds = new Set(activeClasses.map((snapshot) => snapshot.id));
+      loadHomeworkReminders(assignments, classNameById, subjectNameById);
 
       const teachingByClass = new Map();
       assignments.filter((item) => item.teacherId === profile.teacherId && item.classId).forEach((item) => {
