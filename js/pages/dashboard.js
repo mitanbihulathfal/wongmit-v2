@@ -85,7 +85,6 @@ export function renderDashboard(profile) {
 }
 
 export function initDashboard(profile) {
-  const isAdmin = profile.role === "admin";
   const statusLabel = document.querySelector("#dashboardStatus");
   const greetingElement = document.querySelector("#dashboardGreeting");
   const academicYearElement = document.querySelector("#dashboardAcademicYear");
@@ -168,15 +167,7 @@ export function initDashboard(profile) {
       }).filter((item) => item.status === "Aktif");
 
       const classNameById = new Map(activeClasses.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
-      const allowedClassIds = isAdmin
-        ? new Set(activeClasses.map((snapshot) => snapshot.id))
-        : new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
-
-      if (!isAdmin) {
-        activeClasses.forEach((snapshot) => {
-          if (snapshot.data().homeroomTeacherId === profile.teacherId) allowedClassIds.add(snapshot.id);
-        });
-      }
+      const activeClassIds = new Set(activeClasses.map((snapshot) => snapshot.id));
 
       const teachingIds = new Set(assignments.filter((item) => item.teacherId === profile.teacherId).map((item) => item.classId));
       const homeroomIds = new Set(activeClasses.filter((snapshot) => snapshot.data().homeroomTeacherId === profile.teacherId).map((snapshot) => snapshot.id));
@@ -185,18 +176,18 @@ export function initDashboard(profile) {
 
       studentCountElement.textContent = activeStudents.length;
       teacherCountElement.textContent = activeTeachers.filter((snapshot) => !((snapshot.data().roles || []).includes("Admin"))).length;
-      classCountElement.textContent = isAdmin ? activeClasses.length : allowedClassIds.size;
+      classCountElement.textContent = activeClasses.length;
 
       const attendedClassIds = new Set();
       attendanceSnapshot.forEach((snapshot) => {
         const classId = snapshot.data().classId;
-        if (classId && allowedClassIds.has(classId)) attendedClassIds.add(classId);
+        if (classId && activeClassIds.has(classId)) attendedClassIds.add(classId);
       });
-      const totalAllowed = allowedClassIds.size;
-      attendanceProgressElement.textContent = `${attendedClassIds.size}/${totalAllowed}`;
-      attendanceStatusElement.textContent = totalAllowed ? `${Math.round((attendedClassIds.size / totalAllowed) * 100)}% selesai` : "Tidak ada kelas";
+      const totalActiveClasses = activeClassIds.size;
+      attendanceProgressElement.textContent = `${attendedClassIds.size}/${totalActiveClasses}`;
+      attendanceStatusElement.textContent = totalActiveClasses ? `${Math.round((attendedClassIds.size / totalActiveClasses) * 100)}% selesai` : "Tidak ada kelas";
 
-      const attendanceRows = [...allowedClassIds].map((classId) => ({
+      const attendanceRows = [...activeClassIds].map((classId) => ({
         classId,
         name: classNameById.get(classId) || classId,
         attended: attendedClassIds.has(classId)
