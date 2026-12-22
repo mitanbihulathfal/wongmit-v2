@@ -29,7 +29,7 @@ const views = {
   absensi: { label: "Absensi", render: renderAbsensi, init: initAbsensi },
   rekap: { label: "Rekap", render: renderRekap, init: initRekap },
   ekskul: { label: "Ekstrakurikuler", render: renderEkskul, init: initEkskul },
-  penilaian: { label: "Penilaian", render: renderPenilaian, init: initPenilaian },
+  penilaian: { label: "Nilai Harian", render: renderPenilaian, init: initPenilaian },
   pengaturan: { label: "Pengaturan", render: renderPengaturan, init: initPengaturan }
 };
 

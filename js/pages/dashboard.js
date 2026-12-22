@@ -78,6 +78,7 @@ export function renderDashboard(profile) {
       <h2 class="dashboard-section-title">Akses cepat</h2>
       <div class="quick-links">
         <a class="quick-link" href="#absensi" data-page-link="absensi"><span class="quick-link-icon" aria-hidden="true">◷</span><span class="quick-link-text"><strong>Absensi</strong><small>Catat kehadiran kelas</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
+        <a class="quick-link" href="#penilaian" data-page-link="penilaian" data-homework-shortcut><span class="quick-link-icon" aria-hidden="true">✎</span><span class="quick-link-text"><strong>Buat PR</strong><small>Catat tugas rumah di Nilai Harian</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
         <a class="quick-link" href="#rekap" data-page-link="rekap"><span class="quick-link-icon" aria-hidden="true">▤</span><span class="quick-link-text"><strong>Rekap</strong><small>Lihat ringkasan kehadiran</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
         <a class="quick-link" href="#pengaturan" data-page-link="pengaturan"><span class="quick-link-icon" aria-hidden="true">⚙</span><span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
       </div>
@@ -100,6 +101,7 @@ export function initDashboard(profile) {
   const attendanceSectionElement = document.querySelector("#dashboardAttendanceSection");
   const attendanceListElement = document.querySelector("#dashboardAttendanceList");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
+  const homeworkShortcut = document.querySelector("[data-homework-shortcut]");
   let attendanceHighlightTimer = null;
 
   function scrollToAttendanceList() {
@@ -114,6 +116,7 @@ export function initDashboard(profile) {
   }
 
   attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
+  homeworkShortcut?.addEventListener("click", () => sessionStorage.setItem("assessment.initialTab", "scores"));
   attendanceJumpCard?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
