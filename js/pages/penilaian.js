@@ -101,10 +101,12 @@ export function renderPenilaian() {
       <header class="assessment-heading"><div><p class="page-eyebrow">AKADEMIK &amp; KEGIATAN</p><h1 id="assessmentTitle" class="page-title">Penilaian</h1><p class="page-description">Siapkan materi, catat nilai, lalu lihat rekap untuk RDM.</p></div></header>
       <div id="assessmentNotice" class="assessment-notice" role="status" aria-live="polite"></div>
       <div id="assessmentContent"></div>
-      <dialog id="assessmentChapterDialog" class="master-dialog assessment-dialog">
-        <form id="assessmentChapterForm" class="master-dialog-form">
-          <div class="master-dialog-header"><div><p class="page-eyebrow">PERSIAPAN MATERI</p><h2 id="assessmentDialogTitle">Tambah Bab</h2></div><button class="master-icon-button" type="button" data-assessment-action="close-dialog" aria-label="Tutup">×</button></div>
+      <section id="assessmentChapterEditor" class="assessment-full-editor" aria-labelledby="assessmentEditorTitle" hidden>
+        <button class="assessment-back-button" type="button" data-assessment-action="cancel-editor">&larr; Kembali ke Daftar Bab</button>
+        <form id="assessmentChapterForm" class="master-dialog-form assessment-editor-form">
+          <div class="master-dialog-header assessment-editor-heading"><div><p class="page-eyebrow">PERSIAPAN MATERI</p><h2 id="assessmentEditorTitle">Tambah Bab</h2><p>Lengkapi identitas bab dan susun tahapan yang akan dinilai.</p></div></div>
           <div class="master-dialog-body">
+            <h3 class="assessment-identity-title">Identitas Bab</h3>
             <input id="assessmentChapterId" type="hidden">
             <label class="master-field"><span>Kelas</span><select id="assessmentChapterClass" required></select></label>
             <label class="master-field"><span>Mapel</span><select id="assessmentChapterSubject" required></select></label>
@@ -113,13 +115,14 @@ export function renderPenilaian() {
             <label class="master-field"><span>Tujuan Pembelajaran Global (TP / CP)</span><textarea id="assessmentChapterTp" rows="3" placeholder="Tuliskan satu kalimat tujuan pembelajaran bab ini..." required></textarea></label>
             <section class="assessment-stage-editor" aria-labelledby="assessmentStagesTitle">
               <div class="assessment-stage-editor-heading"><div><h3 id="assessmentStagesTitle">Tahapan Pertemuan &amp; Penilaian</h3><p>Atur kegiatan dan nilai yang akan diisi guru.</p></div><button class="master-secondary-button" type="button" data-assessment-action="generate-stages">✨ Susun Otomatis (AI)</button></div>
+              <p id="assessmentEditorNotice" class="assessment-editor-notice" role="status" aria-live="polite"></p>
               <div id="assessmentStageRows" class="assessment-stage-rows"></div>
               <button class="assessment-add-stage" type="button" data-assessment-action="add-stage">＋ Tambah Pertemuan</button>
             </section>
           </div>
-          <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-assessment-action="close-dialog">Batal</button><button class="master-primary-button" type="submit">Setujui &amp; Simpan Bab</button></div>
+          <div class="master-dialog-footer assessment-sticky-actions"><button class="master-secondary-button" type="button" data-assessment-action="cancel-editor">Batal</button><button class="assessment-primary-button" type="submit">Setujui &amp; Simpan Bab</button></div>
         </form>
-      </dialog>
+      </section>
       <section id="assessmentPrintArea" class="assessment-print-area" aria-label="Rekap nilai"></section>
     </section>`;
 }
@@ -127,8 +130,9 @@ export function renderPenilaian() {
 export async function initPenilaian(profile) {
   const content = document.querySelector("#assessmentContent");
   const notice = document.querySelector("#assessmentNotice");
-  const dialog = document.querySelector("#assessmentChapterDialog");
-  if (!content || !notice || !dialog) return;
+  const editor = document.querySelector("#assessmentChapterEditor");
+  const editorNotice = document.querySelector("#assessmentEditorNotice");
+  if (!content || !notice || !editor || !editorNotice) return;
 
   const userUid = profile.uid || profile.id || "";
   const userName = profile.displayName || profile.name || "Pengguna";
@@ -140,8 +144,10 @@ export async function initPenilaian(profile) {
   };
 
   function setNotice(message, isError = false) {
-    notice.textContent = message;
-    notice.classList.toggle("is-error", isError);
+    notice.textContent = editor.hidden ? message : "";
+    notice.classList.toggle("is-error", isError && editor.hidden);
+    editorNotice.textContent = editor.hidden ? "" : message;
+    editorNotice.classList.toggle("is-error", isError && !editor.hidden);
   }
 
   function availableClasses() {
@@ -252,13 +258,15 @@ export async function initPenilaian(profile) {
 
   function renderStageEditorRows(stages) {
     const rows = stages.length ? stages : [{ id: newStageId(), label: "", type: "Formatif", guide: "" }];
-    document.querySelector("#assessmentStageRows").innerHTML = rows.map((stage, index) => `<div class="assessment-stage-row" data-stage-row>
+    document.querySelector("#assessmentStageRows").innerHTML = rows.map((stage, index) => `<article class="assessment-stage-row" data-stage-row>
       <input type="hidden" data-stage-id value="${escapeHtml(stage.id || newStageId())}">
-      <label><span>Label Singkat</span><input type="text" data-stage-label maxlength="60" placeholder="P1: Membaca" value="${escapeHtml(stage.label)}" required></label>
-      <label><span>Jenis</span><select data-stage-type><option value="Formatif"${selectedOption(stage.type, "Formatif")}>Formatif</option><option value="Sumatif"${selectedOption(stage.type, "Sumatif")}>Sumatif</option></select></label>
+      <div class="assessment-stage-card-top"><span class="assessment-stage-number" aria-label="Tahapan ${index + 1}">${index + 1}</span>
+        <label class="assessment-stage-label-field"><span>Label Singkat</span><input type="text" data-stage-label maxlength="60" placeholder="P1: Membaca" value="${escapeHtml(stage.label)}" required></label>
+        <label class="assessment-stage-type-field"><span>Jenis</span><select data-stage-type><option value="Formatif"${selectedOption(stage.type, "Formatif")}>Formatif</option><option value="Sumatif"${selectedOption(stage.type, "Sumatif")}>Sumatif</option></select></label>
+        <button class="assessment-stage-remove" type="button" data-stage-action="remove" data-stage-index="${index}" aria-label="Hapus tahapan ${index + 1}">Hapus</button>
+      </div>
       <label class="assessment-stage-guide-field"><span>Panduan Singkat untuk Guru (opsional)</span><textarea data-stage-guide rows="2" maxlength="300" placeholder="Contoh: siswa membaca bergantian, nilai kelancaran dan tajwid.">${escapeHtml(stage.guide)}</textarea></label>
-      <button class="assessment-stage-remove" type="button" data-stage-action="remove" data-stage-index="${index}" aria-label="Hapus tahapan ${index + 1}">Hapus</button>
-    </div>`).join("");
+    </article>`).join("");
   }
 
   function readStageEditorRows() {
@@ -270,9 +278,16 @@ export async function initPenilaian(profile) {
     }));
   }
 
-  function openChapterDialog(chapter = null) {
+  function closeChapterEditor() {
+    editor.hidden = true;
+    content.hidden = false;
+    renderTabs();
+    setNotice("");
+  }
+
+  function openChapterEditor(chapter = null) {
     if (!state.classId || !state.subjectId) return setNotice("Pilih kelas dan mapel terlebih dahulu.", true);
-    document.querySelector("#assessmentDialogTitle").textContent = chapter ? "Edit Bab" : "Tambah Bab";
+    document.querySelector("#assessmentEditorTitle").textContent = chapter ? "Edit Bab" : "Tambah Bab";
     document.querySelector("#assessmentChapterId").value = chapter?.id || "";
     document.querySelector("#assessmentChapterClass").innerHTML = classOptions();
     document.querySelector("#assessmentChapterSubject").innerHTML = subjectOptions();
@@ -284,7 +299,10 @@ export async function initPenilaian(profile) {
     const stages = stagesForChapter(chapter);
     renderStageEditorRows(stages);
     state.dialogStageBaseline = readStageEditorRows();
-    dialog.showModal();
+    editor.hidden = false;
+    content.hidden = true;
+    setNotice("");
+    document.querySelector("#assessmentChapterClass").focus();
   }
 
   async function loadData() {
@@ -335,8 +353,8 @@ export async function initPenilaian(profile) {
     if (!actionButton) return;
     const action = actionButton.dataset.assessmentAction;
     try {
-      if (action === "add-chapter") openChapterDialog();
-      if (action === "edit-chapter") openChapterDialog(state.chapters.find((item) => item.id === actionButton.dataset.id));
+      if (action === "add-chapter") openChapterEditor();
+      if (action === "edit-chapter") openChapterEditor(state.chapters.find((item) => item.id === actionButton.dataset.id));
       if (action === "delete-chapter") {
         const chapter = state.chapters.find((item) => item.id === actionButton.dataset.id);
         if (!chapter || !confirm(`Hapus bab “${chapter.title}”? Nilai yang sudah tersimpan untuk bab ini juga akan dihapus.`)) return;
@@ -422,15 +440,15 @@ export async function initPenilaian(profile) {
       }
       state.classId = payload.classId;
       state.subjectId = payload.subjectId;
-      dialog.close(); renderTabs(); setNotice("Bab berhasil disimpan.");
+      editor.hidden = true; content.hidden = false; renderTabs(); setNotice("Bab berhasil disimpan.");
     } catch (error) { setNotice(error.message || "Bab belum berhasil disimpan.", true); }
   });
 
-  dialog.addEventListener("click", async (event) => {
+  editor.addEventListener("click", async (event) => {
     const action = event.target.closest("[data-assessment-action]")?.dataset.assessmentAction;
     const stageActionButton = event.target.closest("[data-stage-action]");
     const stageAction = stageActionButton?.dataset.stageAction;
-    if (action === "close-dialog") dialog.close();
+    if (action === "cancel-editor") closeChapterEditor();
     if (action === "add-stage") {
       renderStageEditorRows([...readStageEditorRows(), { id: newStageId(), label: "", type: "Formatif", guide: "" }]);
     }
@@ -457,7 +475,7 @@ export async function initPenilaian(profile) {
       };
       const currentStages = readStageEditorRows();
       const teacherChangedStages = JSON.stringify(currentStages) !== JSON.stringify(state.dialogStageBaseline);
-      const button = dialog.querySelector('[data-assessment-action="generate-stages"]');
+      const button = editor.querySelector('[data-assessment-action="generate-stages"]');
       button.disabled = true;
       button.textContent = "Menyusun...";
       setNotice("Menyusun tahapan dengan AI...");
@@ -478,7 +496,7 @@ export async function initPenilaian(profile) {
     }
   });
 
-  dialog.addEventListener("change", (event) => {
+  editor.addEventListener("change", (event) => {
     if (event.target.id !== "assessmentChapterClass") return;
     const subjectSelect = document.querySelector("#assessmentChapterSubject");
     subjectSelect.innerHTML = subjectOptions(event.target.value);
