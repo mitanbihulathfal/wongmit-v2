@@ -69,8 +69,10 @@ export function renderDashboard(profile) {
         <article class="dashboard-stat-card dashboard-stat-card--attendance" data-dashboard-attendance-jump role="button" tabindex="0" aria-label="Gulir ke daftar Absensi Hari Ini"><span class="dashboard-stat-icon" aria-hidden="true">✓</span><div><small>Diabsen Hari Ini</small><strong id="dashboardAttendanceProgress">-</strong></div></article>
       </div>
 
-      <div class="dashboard-section-heading"><div><h2>Absensi Hari Ini</h2><p id="dashboardAttendanceDate"></p></div><span id="dashboardAttendanceStatus" class="master-count">Memuat progres...</span></div>
-      <div id="dashboardAttendanceList" class="dashboard-attendance-list"><div class="dashboard-empty">Memuat progres absensi...</div></div>
+      <section id="dashboardAttendanceSection" class="dashboard-attendance-section" aria-labelledby="dashboardAttendanceTitle">
+        <div class="dashboard-section-heading"><div><h2 id="dashboardAttendanceTitle">Absensi Hari Ini</h2><p id="dashboardAttendanceDate"></p></div><span id="dashboardAttendanceStatus" class="master-count">Memuat progres...</span></div>
+        <div id="dashboardAttendanceList" class="dashboard-attendance-list"><div class="dashboard-empty">Memuat progres absensi...</div></div>
+      </section>
       <p id="dashboardStatus" class="master-status" role="status" aria-live="polite"></p>
 
       <h2 class="dashboard-section-title">Akses cepat</h2>
@@ -96,26 +98,19 @@ export function initDashboard(profile) {
   const attendanceProgressElement = document.querySelector("#dashboardAttendanceProgress");
   const attendanceDateElement = document.querySelector("#dashboardAttendanceDate");
   const attendanceStatusElement = document.querySelector("#dashboardAttendanceStatus");
-  const attendanceListElement = document.querySelector("#dashboardAttendanceList");
+  const attendanceSectionElement = document.querySelector("#dashboardAttendanceSection");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
   let attendanceHighlightTimer = null;
-  let attendanceScrollEndHandler = null;
 
   function scrollToAttendanceList() {
-    if (!attendanceListElement) return;
-    attendanceListElement.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!attendanceSectionElement) return;
+    attendanceSectionElement.scrollIntoView({ behavior: "smooth", block: "center" });
     clearTimeout(attendanceHighlightTimer);
-    if (attendanceScrollEndHandler) document.removeEventListener("scrollend", attendanceScrollEndHandler);
-    attendanceScrollEndHandler = () => {
-      document.removeEventListener("scrollend", attendanceScrollEndHandler);
-      attendanceScrollEndHandler = null;
-      clearTimeout(attendanceHighlightTimer);
-      attendanceListElement.classList.remove("dashboard-attendance-highlight");
-      void attendanceListElement.offsetWidth;
-      attendanceListElement.classList.add("dashboard-attendance-highlight");
-    };
-    document.addEventListener("scrollend", attendanceScrollEndHandler, { once: true });
-    attendanceHighlightTimer = setTimeout(attendanceScrollEndHandler, 1200);
+    attendanceHighlightTimer = setTimeout(() => {
+      attendanceSectionElement.classList.remove("dashboard-attendance-highlight");
+      void attendanceSectionElement.offsetWidth;
+      attendanceSectionElement.classList.add("dashboard-attendance-highlight");
+    }, 250);
   }
 
   attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
@@ -124,9 +119,9 @@ export function initDashboard(profile) {
     event.preventDefault();
     scrollToAttendanceList();
   });
-  attendanceListElement?.addEventListener("animationend", (event) => {
-    if (event.target === attendanceListElement && event.animationName === "highlightFlash") {
-      attendanceListElement.classList.remove("dashboard-attendance-highlight");
+  attendanceSectionElement?.addEventListener("animationend", (event) => {
+    if (event.target === attendanceSectionElement && event.animationName === "highlightFlash") {
+      attendanceSectionElement.classList.remove("dashboard-attendance-highlight");
     }
   });
 
@@ -206,7 +201,7 @@ export function initDashboard(profile) {
         attended: attendedClassIds.has(classId)
       })).sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
       attendanceListElement.innerHTML = attendanceRows.length
-        ? attendanceRows.map((item) => `<div class="dashboard-attendance-row"><span><strong>${escapeHtml(item.name)}</strong><small>${item.attended ? "Sudah diabsen" : "Belum diabsen"}</small></span><span class="dashboard-attendance-state ${item.attended ? "is-done" : ""}">${item.attended ? "✓" : "•"}</span></div>`).join("")
+        ? attendanceRows.map((item) => `<div class="dashboard-attendance-row ${item.attended ? "is-attended" : "is-pending"}"><span><strong>${escapeHtml(item.name)}</strong><small>${item.attended ? "Sudah diabsen" : "Belum diabsen"}</small></span><span class="dashboard-attendance-state ${item.attended ? "is-done" : "is-pending"}">${item.attended ? "✓" : "•"}</span></div>`).join("")
         : '<div class="dashboard-empty">Tidak ada kelas yang dapat ditampilkan.</div>';
       setStatus("");
     } catch (error) {
