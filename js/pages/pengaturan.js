@@ -17,8 +17,11 @@ const BACKUP_COLLECTIONS = [
   "subjects",
   "teachingAssignments",
   "students",
-  "attendance"
+  "attendance",
+  "extracurriculars",
+  "extracurricularAttendance"
 ];
+const OPTIONAL_BACKUP_COLLECTIONS = new Set(["extracurriculars", "extracurricularAttendance"]);
 const PROMOTION_SKIP = "__skip__";
 const PROMOTION_GRADUATE = "__graduate__";
 const PROMOTION_BATCH_SIZE = 450;
@@ -117,7 +120,7 @@ export function renderPengaturan(profile) {
               ${isAdmin ? '<p id="systemFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="systemSaveButton" class="master-primary-button" type="submit">Simpan Sistem</button>' : ""}
             </form>
           </article>
-          ${isAdmin ? '<article class="settings-card settings-card--backup"><div class="settings-card-header"><span aria-hidden="true">⇩</span><div><h2>Backup &amp; Restore</h2><p>Ekspor atau pulihkan snapshot Firestore dan subkoleksi records.</p></div></div><div class="settings-backup-copy"><p>Backup mencakup settings, users, teachers, classes, subjects, teachingAssignments, students, attendance, dan subkoleksi records.</p><p>Restore menimpa dokumen dengan ID yang sama; data lain yang tidak ada di file tetap dibiarkan.</p></div><div class="settings-backup-buttons"><button id="backupJsonButton" class="master-primary-button" type="button">Export Backup JSON</button><button id="restoreBackupPickButton" class="master-secondary-button" type="button">Restore Backup (.json)</button><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden></div><p id="restoreBackupStatus" class="settings-form-status" role="status" aria-live="polite"></p><section id="restoreBackupPreview" class="settings-backup-summary" aria-live="polite" hidden></section><button id="restoreBackupExecuteButton" class="master-primary-button" type="button" disabled>Pulihkan Data (Restore)</button></article>' : ""}
+          ${isAdmin ? '<article class="settings-card settings-card--backup"><div class="settings-card-header"><span aria-hidden="true">⇩</span><div><h2>Backup &amp; Restore</h2><p>Ekspor atau pulihkan snapshot Firestore dan subkoleksi records.</p></div></div><div class="settings-backup-copy"><p>Backup mencakup settings, users, teachers, classes, subjects, teachingAssignments, students, attendance, extracurriculars, extracurricularAttendance, dan subkoleksi records.</p><p>Restore menimpa dokumen dengan ID yang sama; data lain yang tidak ada di file tetap dibiarkan.</p></div><div class="settings-backup-buttons"><button id="backupJsonButton" class="master-primary-button" type="button">Export Backup JSON</button><button id="restoreBackupPickButton" class="master-secondary-button" type="button">Restore Backup (.json)</button><input id="restoreBackupFile" type="file" accept=".json,application/json" hidden></div><p id="restoreBackupStatus" class="settings-form-status" role="status" aria-live="polite"></p><section id="restoreBackupPreview" class="settings-backup-summary" aria-live="polite" hidden></section><button id="restoreBackupExecuteButton" class="master-primary-button" type="button" disabled>Pulihkan Data (Restore)</button></article>' : ""}
         </section>
 
         <section class="settings-panel" data-settings-panel="promotion" hidden>
@@ -456,8 +459,13 @@ export function initPengaturan(profile) {
     if (!collections || typeof collections !== "object" || Array.isArray(collections)) {
       throw new Error("Struktur koleksi di dalam backup tidak valid.");
     }
+    const normalizedCollections = { ...collections };
     for (const name of BACKUP_COLLECTIONS) {
-      const documents = collections[name];
+      let documents = collections[name];
+      if (documents === undefined && OPTIONAL_BACKUP_COLLECTIONS.has(name)) {
+        documents = {};
+        normalizedCollections[name] = documents;
+      }
       if (!documents || typeof documents !== "object" || Array.isArray(documents)) {
         throw new Error(`Data koleksi ${name} tidak ada atau tidak valid.`);
       }
@@ -481,7 +489,7 @@ export function initPengaturan(profile) {
         }
       }
     }
-    return { ...backup, collections: { ...collections, attendanceRecords: records } };
+    return { ...backup, collections: { ...normalizedCollections, attendanceRecords: records } };
   }
 
   function restoreBackupSummaryHtml(backup, filename) {
