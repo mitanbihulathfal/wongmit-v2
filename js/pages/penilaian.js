@@ -11,6 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 
+const AI_ENDPOINT = "";
 const clean = (value) => String(value ?? "").trim();
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const idForScore = (classId, subjectId, chapterId) => `${classId}_${subjectId}_${chapterId}`;
@@ -36,6 +37,61 @@ function selectedOption(value, selected) {
   return value === selected ? " selected" : "";
 }
 
+function defaultStages() {
+  return [
+    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama." },
+    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan." },
+    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab." }
+  ];
+}
+
+function stagesForChapter(chapter) {
+  if (!Array.isArray(chapter?.stages) || !chapter.stages.length) return defaultStages();
+  return chapter.stages.map((stage, index) => ({
+    id: clean(stage.id) || `stage_${index + 1}`,
+    label: clean(stage.label) || `Pertemuan ${index + 1}`,
+    type: stage.type === "Sumatif" ? "Sumatif" : "Formatif",
+    guide: clean(stage.guide)
+  }));
+}
+
+function legacyStageValue(score, stage, index) {
+  if (Object.hasOwn(score || {}, stage.id)) return score[stage.id];
+  if (index === 0 && Object.hasOwn(score || {}, "f1")) return score.f1;
+  if (index === 1 && Object.hasOwn(score || {}, "f2")) return score.f2;
+  if (stage.type === "Sumatif" && Object.hasOwn(score || {}, "sumatif")) return score.sumatif;
+  return null;
+}
+
+function averageForChapterScore(score, chapter) {
+  const stages = stagesForChapter(chapter);
+  const calculated = average(stages.map((stage, index) => legacyStageValue(score, stage, index)));
+  return calculated ?? (Number.isFinite(Number(score?.avg)) ? Number(score.avg) : null);
+}
+
+async function generateStagesWithAI(context) {
+  if (AI_ENDPOINT) {
+    try {
+      const response = await fetch(AI_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(context)
+      });
+      if (!response.ok) throw new Error("Layanan AI belum dapat dihubungi.");
+      const result = await response.json();
+      if (Array.isArray(result.stages) && result.stages.length) return result.stages;
+    } catch (error) {
+      console.warn("Draf AI tidak tersedia, memakai draf bawaan.", error);
+    }
+  }
+  return [
+    { id: "p1-awal", label: "P1: Penguasaan Awal", type: "Formatif", guide: "Ajak siswa mengingat materi sebelumnya dan cek pemahaman awal." },
+    { id: "p2-latihan", label: "P2: Latihan / Praktik", type: "Formatif", guide: `Gunakan latihan sederhana untuk materi ${context.chapterTitle || "bab ini"}.` },
+    { id: "p3-tugas", label: "P3: Tugas Bab", type: "Formatif", guide: "Nilai ketekunan, ketepatan, dan kemandirian siswa." },
+    { id: "sumatif-akhir", label: "Sumatif: Ulangan Akhir Bab", type: "Sumatif", guide: "Nilai pemahaman seluruh tujuan pembelajaran pada bab ini." }
+  ];
+}
+
 export function renderPenilaian() {
   return `
     <section class="assessment-page" aria-labelledby="assessmentTitle">
@@ -51,10 +107,14 @@ export function renderPenilaian() {
             <label class="master-field"><span>Mapel</span><select id="assessmentChapterSubject" required></select></label>
             <label class="master-field"><span>Kode / No Urut Bab</span><input id="assessmentChapterOrder" type="text" maxlength="20" placeholder="1" required></label>
             <label class="master-field"><span>Nama Bab / Materi</span><input id="assessmentChapterTitle" type="text" maxlength="120" placeholder="Bab I - Al-Qur'an" required></label>
-            <label class="master-field"><span>Tujuan Pembelajaran (TP / CP)</span><textarea id="assessmentChapterTp" rows="4" placeholder="Tuliskan tujuan pembelajaran bab ini..."></textarea></label>
-            <div class="assessment-ai-actions"><button class="master-secondary-button" type="button" data-assessment-action="copy-prompt">Salin Prompt AI</button><small>Salin prompt untuk digunakan di Gemini atau ChatGPT.</small></div>
+            <label class="master-field"><span>Tujuan Pembelajaran Global (TP / CP)</span><textarea id="assessmentChapterTp" rows="3" placeholder="Tuliskan satu kalimat tujuan pembelajaran bab ini..." required></textarea></label>
+            <section class="assessment-stage-editor" aria-labelledby="assessmentStagesTitle">
+              <div class="assessment-stage-editor-heading"><div><h3 id="assessmentStagesTitle">Tahapan Pertemuan &amp; Penilaian</h3><p>Atur kegiatan dan nilai yang akan diisi guru.</p></div><button class="master-secondary-button" type="button" data-assessment-action="generate-stages">✨ Susun Otomatis (AI)</button></div>
+              <div id="assessmentStageRows" class="assessment-stage-rows"></div>
+              <button class="assessment-add-stage" type="button" data-assessment-action="add-stage">＋ Tambah Pertemuan</button>
+            </section>
           </div>
-          <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-assessment-action="close-dialog">Batal</button><button class="master-primary-button" type="submit">Simpan Bab</button></div>
+          <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-assessment-action="close-dialog">Batal</button><button class="master-primary-button" type="submit">Setujui &amp; Simpan Bab</button></div>
         </form>
       </dialog>
       <section id="assessmentPrintArea" class="assessment-print-area" aria-label="Rekap nilai"></section>
@@ -147,17 +207,20 @@ export async function initPenilaian(profile) {
   function renderScorePanel() {
     const students = state.students.filter((item) => item.classId === state.classId).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
     const chapter = state.chapters.find((item) => item.id === state.chapterId);
+    const stages = stagesForChapter(chapter);
     const scoreDoc = state.scores.find((item) => item.id === idForScore(state.classId, state.subjectId, state.chapterId));
     const savedScores = scoreDoc?.scores || {};
     return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Isi nilai 0–100; kosongkan kolom jika siswa belum mengikuti penilaian.</p>
       ${renderFilter(true)}
-      <div class="assessment-formula">Rata-rata Bab dihitung dari nilai yang diisi saja: (F1 + F2 + Sumatif) ÷ jumlah nilai terisi. Batas tuntas: 75.</div>
-      ${chapter ? `<div class="assessment-table-wrap"><table class="assessment-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th><th>F1 (Formatif 1)</th><th>F2 (Formatif 2)</th><th>Sumatif (SLM)</th><th>Rata-rata Bab</th></tr></thead><tbody>${students.length ? students.map((student, index) => {
+      <div class="assessment-formula">Formatif = nilai proses harian (tugas, praktik, atau hafalan). Sumatif = nilai ulangan akhir bab. Rata-rata Bab siap disalin ke kolom Sumatif di RDM; nilainya dihitung dari semua tahapan yang sudah diisi.</div>
+      ${chapter ? `<article class="assessment-chapter-info"><div><span class="assessment-info-kicker">BAB YANG DINILAI</span><h2>${escapeHtml(chapter.title)}</h2><p><strong>TP Global:</strong> ${escapeHtml(chapter.tpText || "Belum diisi")}</p></div><div><h3>Panduan Penilaian per Pertemuan</h3><ul>${stages.map((stage) => `<li><strong>${escapeHtml(stage.label)}</strong> <span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span>${stage.guide ? ` <span class="assessment-stage-guide">- ${escapeHtml(stage.guide)}</span>` : ""}</li>`).join("")}</ul></div></article>
+      <div class="assessment-table-wrap"><table class="assessment-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${stages.map((stage) => `<th><span class="assessment-stage-header-label">${escapeHtml(stage.label)}</span><span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span></th>`).join("")}<th>Rata-rata Bab</th></tr></thead><tbody>${students.length ? students.map((student, index) => {
         const saved = savedScores[student.id] || {};
-        const avg = average([saved.f1, saved.f2, saved.sumatif]);
-        const formatInput = (key, label) => `<label class="sr-only" for="score-${index}-${key}">${label} ${escapeHtml(student.name)}</label><input id="score-${index}-${key}" class="assessment-score-input" type="number" min="0" max="100" step="0.01" inputmode="decimal" data-score-student="${escapeHtml(student.id)}" data-score-field="${key}" value="${saved[key] ?? ""}" aria-label="${label} ${escapeHtml(student.name)}">`;
-        return `<tr data-score-row="${escapeHtml(student.id)}"><td>${index + 1}</td><th scope="row" class="assessment-sticky-column"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn || "")}</small></th><td>${formatInput("f1", "Formatif 1")}</td><td>${formatInput("f2", "Formatif 2")}</td><td>${formatInput("sumatif", "Sumatif")}</td><td><span class="assessment-average ${avg === null ? "is-empty" : avg >= 75 ? "is-passed" : "is-remedial"}" data-score-average>${scoreLabel(avg)}</span></td></tr>`;
-      }).join("") : `<tr><td colspan="6" class="assessment-empty">Belum ada siswa aktif di kelas ini.</td></tr>`}</tbody></table></div>
+        const values = stages.map((stage, stageIndex) => legacyStageValue(saved, stage, stageIndex));
+        const avg = average(values);
+        const formatInput = (stage, stageIndex) => `<label class="sr-only" for="score-${index}-${escapeHtml(stage.id)}">${escapeHtml(stage.label)} untuk ${escapeHtml(student.name)}</label><input id="score-${index}-${escapeHtml(stage.id)}" class="assessment-score-input" type="number" min="0" max="100" step="0.01" inputmode="decimal" data-score-student="${escapeHtml(student.id)}" data-score-field="${escapeHtml(stage.id)}" data-score-stage-index="${stageIndex}" value="${values[stageIndex] ?? ""}" aria-label="${escapeHtml(stage.label)} untuk ${escapeHtml(student.name)}">`;
+        return `<tr data-score-row="${escapeHtml(student.id)}"><td>${index + 1}</td><th scope="row" class="assessment-sticky-column"><strong>${escapeHtml(student.name)}</strong><small>${escapeHtml(student.nisn || "")}</small></th>${stages.map((stage, stageIndex) => `<td>${formatInput(stage, stageIndex)}</td>`).join("")}<td><span class="assessment-average ${avg === null ? "is-empty" : avg >= 75 ? "is-passed" : "is-remedial"}" data-score-average>${scoreLabel(avg)}</span></td></tr>`;
+      }).join("") : `<tr><td colspan="${stages.length + 3}" class="assessment-empty">Belum ada siswa aktif di kelas ini.</td></tr>`}</tbody></table></div>
       <div class="assessment-save-row"><button type="button" class="assessment-primary-button" data-assessment-action="save-scores" ${state.busy ? "disabled" : ""}>${state.busy ? "Menyimpan..." : "Simpan Nilai"}</button></div>` : `<div class="assessment-empty">Pilih kelas, mapel, dan bab yang sudah dibuat untuk mengisi nilai.</div>`}
     </section>`;
   }
@@ -169,7 +232,7 @@ export async function initPenilaian(profile) {
     const rows = students.map((student, index) => {
       const chapterValues = classChapters.map((chapter) => {
         const score = scoreByChapter.get(chapter.id)?.[student.id];
-        return score && Number.isFinite(Number(score.avg)) ? Number(score.avg) : null;
+        return score ? averageForChapterScore(score, chapter) : null;
       });
       return { student, index, chapterValues, finalAverage: average(chapterValues) };
     });
@@ -178,6 +241,30 @@ export async function initPenilaian(profile) {
       <div class="assessment-toolbar assessment-recap-toolbar"><div><h2>Rekap Siap RDM</h2><p>Nilai akhir adalah rata-rata dari bab yang sudah dinilai.</p></div><div class="assessment-row-actions"><button type="button" class="master-secondary-button" data-assessment-action="export" ${classChapters.length ? "" : "disabled"}>Unduh Excel (.xlsx)</button><button type="button" class="master-secondary-button" data-assessment-action="print" ${classChapters.length ? "" : "disabled"}>Cetak / Print</button></div></div>
       <div class="assessment-table-wrap"><table class="assessment-table assessment-recap-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${classChapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.length ? rows.map((row) => `<tr><td>${row.index + 1}</td><th scope="row" class="assessment-sticky-column">${escapeHtml(row.student.name)}</th>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td><strong>${scoreLabel(row.finalAverage)}</strong></td></tr>`).join("") : `<tr><td colspan="${Math.max(3, classChapters.length + 3)}" class="assessment-empty">Belum ada siswa aktif di kelas ini.</td></tr>`}</tbody></table></div>
     </section>`;
+  }
+
+  function newStageId() {
+    return `stage_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`}`;
+  }
+
+  function renderStageEditorRows(stages) {
+    const rows = stages.length ? stages : [{ id: newStageId(), label: "", type: "Formatif", guide: "" }];
+    document.querySelector("#assessmentStageRows").innerHTML = rows.map((stage, index) => `<div class="assessment-stage-row" data-stage-row>
+      <input type="hidden" data-stage-id value="${escapeHtml(stage.id || newStageId())}">
+      <label><span>Label Singkat</span><input type="text" data-stage-label maxlength="60" placeholder="P1: Membaca" value="${escapeHtml(stage.label)}" required></label>
+      <label><span>Jenis</span><select data-stage-type><option value="Formatif"${selectedOption(stage.type, "Formatif")}>Formatif</option><option value="Sumatif"${selectedOption(stage.type, "Sumatif")}>Sumatif</option></select></label>
+      <label class="assessment-stage-guide-field"><span>Panduan Singkat untuk Guru (opsional)</span><textarea data-stage-guide rows="2" maxlength="300" placeholder="Contoh: siswa membaca bergantian, nilai kelancaran dan tajwid.">${escapeHtml(stage.guide)}</textarea></label>
+      <button class="assessment-stage-remove" type="button" data-stage-action="remove" data-stage-index="${index}" aria-label="Hapus tahapan ${index + 1}">Hapus</button>
+    </div>`).join("");
+  }
+
+  function readStageEditorRows() {
+    return [...document.querySelectorAll("#assessmentStageRows [data-stage-row]")].map((row) => ({
+      id: row.querySelector("[data-stage-id]").value || newStageId(),
+      label: row.querySelector("[data-stage-label]").value.trim(),
+      type: row.querySelector("[data-stage-type]").value === "Sumatif" ? "Sumatif" : "Formatif",
+      guide: row.querySelector("[data-stage-guide]").value.trim()
+    }));
   }
 
   function openChapterDialog(chapter = null) {
@@ -191,6 +278,7 @@ export async function initPenilaian(profile) {
     document.querySelector("#assessmentChapterOrder").value = chapter?.order || String(state.chapters.filter((item) => item.classId === state.classId && item.subjectId === state.subjectId).length + 1);
     document.querySelector("#assessmentChapterTitle").value = chapter?.title || "";
     document.querySelector("#assessmentChapterTp").value = chapter?.tpText || "";
+    renderStageEditorRows(stagesForChapter(chapter));
     dialog.showModal();
   }
 
@@ -218,6 +306,8 @@ export async function initPenilaian(profile) {
 
   function currentScorePayload() {
     const scores = {};
+    const chapter = state.chapters.find((item) => item.id === state.chapterId);
+    const stages = stagesForChapter(chapter);
     const inputs = [...content.querySelectorAll("[data-score-student]")];
     for (const input of inputs) {
       const value = input.value.trim();
@@ -226,10 +316,10 @@ export async function initPenilaian(profile) {
         throw new Error("Nilai harus di antara 0 sampai 100.");
       }
       const studentId = input.dataset.scoreStudent;
-      scores[studentId] ||= { f1: null, f2: null, sumatif: null, avg: null };
+      scores[studentId] ||= { ...Object.fromEntries(stages.map((stage) => [stage.id, null])), avg: null };
       scores[studentId][input.dataset.scoreField] = value === "" ? null : Number(value);
     }
-    Object.values(scores).forEach((item) => { item.avg = average([item.f1, item.f2, item.sumatif]); });
+    Object.values(scores).forEach((item) => { item.avg = average(stages.map((stage) => item[stage.id])); });
     return scores;
   }
 
@@ -299,6 +389,7 @@ export async function initPenilaian(profile) {
   chapterForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const chapterId = document.querySelector("#assessmentChapterId").value;
+    const stages = readStageEditorRows();
     const payload = {
       classId: document.querySelector("#assessmentChapterClass").value,
       subjectId: document.querySelector("#assessmentChapterSubject").value,
@@ -307,13 +398,16 @@ export async function initPenilaian(profile) {
       order: document.querySelector("#assessmentChapterOrder").value.trim(),
       title: document.querySelector("#assessmentChapterTitle").value.trim(),
       tpText: document.querySelector("#assessmentChapterTp").value.trim(),
+      stages,
       updatedAt: serverTimestamp()
     };
-    if (!payload.classId || !payload.subjectId || !payload.order || !payload.title) return setNotice("Kelas, mapel, urutan, dan nama bab harus diisi.", true);
+    if (!payload.classId || !payload.subjectId || !payload.order || !payload.title || !payload.tpText || !stages.length || stages.some((stage) => !stage.label)) return setNotice("Lengkapi nama bab, satu kalimat TP Global, dan label setiap tahapan.", true);
+    if (new Set(stages.map((stage) => stage.id)).size !== stages.length) return setNotice("Setiap tahapan harus memiliki identitas berbeda. Hapus lalu tambahkan kembali tahapan yang sama.", true);
     try {
       if (chapterId) {
         await updateDoc(doc(db, "assessmentChapters", chapterId), payload);
         state.chapters = state.chapters.map((item) => item.id === chapterId ? { ...item, ...payload } : item);
+        state.chapterId = chapterId;
       } else {
         const newDoc = doc(collection(db, "assessmentChapters"));
         const newChapter = { ...payload, createdByUid: userUid, createdByName: userName, createdAt: serverTimestamp() };
@@ -321,20 +415,44 @@ export async function initPenilaian(profile) {
         state.chapters.push({ id: newDoc.id, ...newChapter });
         state.chapterId = newDoc.id;
       }
+      state.classId = payload.classId;
+      state.subjectId = payload.subjectId;
       dialog.close(); renderTabs(); setNotice("Bab berhasil disimpan.");
     } catch (error) { setNotice(error.message || "Bab belum berhasil disimpan.", true); }
   });
 
   dialog.addEventListener("click", async (event) => {
     const action = event.target.closest("[data-assessment-action]")?.dataset.assessmentAction;
+    const stageActionButton = event.target.closest("[data-stage-action]");
+    const stageAction = stageActionButton?.dataset.stageAction;
     if (action === "close-dialog") dialog.close();
-    if (action === "copy-prompt") {
-      const className = state.classes.find((item) => item.id === document.querySelector("#assessmentChapterClass").value)?.name || "";
-      const subjectName = state.subjects.find((item) => item.id === document.querySelector("#assessmentChapterSubject").value)?.name || "";
-      const title = document.querySelector("#assessmentChapterTitle").value.trim() || "(isi nama bab)";
-      const prompt = `Bantu saya menyusun Tujuan Pembelajaran (TP/CP) yang jelas dan terukur untuk kelas ${className}, mata pelajaran ${subjectName}, materi ${title}. Gunakan bahasa sederhana dan sesuai kurikulum madrasah.`;
-      try { await navigator.clipboard.writeText(prompt); setNotice("Prompt berhasil disalin."); }
-      catch { setNotice(prompt); }
+    if (action === "add-stage") {
+      renderStageEditorRows([...readStageEditorRows(), { id: newStageId(), label: "", type: "Formatif", guide: "" }]);
+    }
+    if (stageAction === "remove") {
+      const stages = readStageEditorRows();
+      stages.splice(Number(stageActionButton.dataset.stageIndex), 1);
+      renderStageEditorRows(stages);
+    }
+    if (action === "generate-stages") {
+      const classId = document.querySelector("#assessmentChapterClass").value;
+      const subjectId = document.querySelector("#assessmentChapterSubject").value;
+      const context = {
+        className: state.classes.find((item) => item.id === classId)?.name || "",
+        subjectName: state.subjects.find((item) => item.id === subjectId)?.name || "",
+        chapterTitle: document.querySelector("#assessmentChapterTitle").value.trim(),
+        tpText: document.querySelector("#assessmentChapterTp").value.trim()
+      };
+      const button = dialog.querySelector('[data-assessment-action="generate-stages"]');
+      button.disabled = true;
+      button.textContent = "Menyusun draf...";
+      try {
+        const stages = await generateStagesWithAI(context);
+        renderStageEditorRows(stages.map((stage, index) => ({ ...stage, id: clean(stage.id) || newStageId(), label: clean(stage.label) || `Pertemuan ${index + 1}`, type: stage.type === "Sumatif" ? "Sumatif" : "Formatif", guide: clean(stage.guide) })));
+      } finally {
+        button.disabled = false;
+        button.textContent = "✨ Susun Otomatis (AI)";
+      }
     }
   });
 
@@ -351,7 +469,7 @@ export async function initPenilaian(profile) {
     return { chapters, rows: students.map((student, index) => {
       const chapterValues = chapters.map((chapter) => {
         const score = scoreByChapter.get(chapter.id)?.[student.id];
-        return score && Number.isFinite(Number(score.avg)) ? Number(score.avg) : null;
+        return score ? averageForChapterScore(score, chapter) : null;
       });
       return { student, index, chapterValues, finalAverage: average(chapterValues) };
     }) };

@@ -694,6 +694,33 @@ button { cursor: pointer; }
 .assessment-average.is-empty { background: #f1f5f9; color: #748197; }
 .assessment-save-row { display: flex; justify-content: flex-end; margin-top: 16px; }
 .assessment-print-area { display: none; }
+.assessment-stage-editor { background: #f8fafc; border: 1px solid #dce4ed; border-radius: 8px; margin-top: 18px; padding: 14px; }
+.assessment-stage-editor-heading { align-items: center; display: flex; gap: 12px; justify-content: space-between; margin-bottom: 12px; }
+.assessment-stage-editor-heading h3 { color: #172b43; font-size: 16px; margin: 0; }
+.assessment-stage-editor-heading p { color: #69778a; font-size: 12px; margin: 4px 0 0; }
+.assessment-stage-rows { display: grid; gap: 10px; }
+.assessment-stage-row { align-items: end; background: #fff; border: 1px solid #dce4ed; border-radius: 7px; display: grid; gap: 10px; grid-template-columns: minmax(160px, 1fr) 130px minmax(180px, 1.4fr) auto; padding: 10px; }
+.assessment-stage-row > label { display: grid; gap: 5px; min-width: 0; }
+.assessment-stage-row > label > span { color: #43536a; font-size: 12px; font-weight: 800; }
+.assessment-stage-row input[type="text"], .assessment-stage-row select, .assessment-stage-row textarea { border: 1px solid #b9c6d5; border-radius: 5px; font: inherit; font-size: 14px; min-height: 40px; padding: 7px 9px; width: 100%; }
+.assessment-stage-row textarea { min-height: 58px; resize: vertical; }
+.assessment-stage-guide-field { grid-column: auto; }
+.assessment-stage-remove, .assessment-add-stage { border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-weight: 800; min-height: 40px; padding: 0 12px; }
+.assessment-stage-remove { background: #fff; color: #a33145; }
+.assessment-add-stage { background: #eef5fc; color: #173a60; margin-top: 11px; }
+.assessment-chapter-info { background: #fbfcfe; border: 1px solid #dce4ed; border-left: 4px solid #4a86c8; border-radius: 7px; display: grid; gap: 12px 20px; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); margin-bottom: 15px; padding: 14px; }
+.assessment-info-kicker { color: #64748b; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+.assessment-chapter-info h2 { color: #173a60; font-size: 18px; margin: 4px 0 8px; }
+.assessment-chapter-info h3 { color: #263f5d; font-size: 14px; margin: 0 0 7px; }
+.assessment-chapter-info p { color: #43536a; font-size: 13px; line-height: 1.5; margin: 0; }
+.assessment-chapter-info ul { display: grid; gap: 5px; margin: 0; padding-left: 19px; }
+.assessment-chapter-info li { color: #34445a; font-size: 12px; line-height: 1.45; }
+.assessment-stage-type { border-radius: 999px; display: inline-block; font-size: 10px; font-weight: 800; margin-left: 4px; padding: 3px 7px; vertical-align: middle; }
+.assessment-stage-type--formatif { background: #e8f1fb; color: #245b91; }
+.assessment-stage-type--sumatif { background: #fff1df; color: #8b5516; }
+.assessment-stage-guide { color: #64748b; }
+.assessment-stage-header-label { display: block; margin-bottom: 4px; white-space: normal; }
+.assessment-table thead .assessment-stage-type { background: #fff; }
 @media print {
   body:has(.assessment-page) * { visibility: hidden !important; }
   .assessment-print-area, .assessment-print-area * { visibility: visible !important; }
@@ -714,6 +741,12 @@ button { cursor: pointer; }
   .assessment-recap-toolbar .assessment-row-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .assessment-row-actions button, .assessment-ai-actions .master-secondary-button { min-height: 44px; }
   .assessment-chapter-card { align-items: flex-start; flex-direction: column; }
+  .assessment-stage-editor-heading { align-items: stretch; flex-direction: column; }
+  .assessment-stage-editor-heading .master-secondary-button { min-height: 44px; }
+  .assessment-stage-row { grid-template-columns: minmax(0, 1fr); }
+  .assessment-stage-guide-field { grid-column: auto; }
+  .assessment-stage-remove { justify-self: start; }
+  .assessment-chapter-info { grid-template-columns: minmax(0, 1fr); }
   .assessment-save-row .assessment-primary-button { bottom: 10px; box-shadow: 0 5px 18px rgb(15 41 66 / 25%); position: sticky; width: 100%; }
   .assessment-table { font-size: 13px; }
   .assessment-table .assessment-sticky-column { min-width: 155px; }
