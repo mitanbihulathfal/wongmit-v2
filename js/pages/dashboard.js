@@ -1,4 +1,5 @@
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
@@ -110,10 +111,22 @@ export function renderDashboard(profile) {
       <h2 class="dashboard-section-title">Akses cepat</h2>
       <div class="quick-links">
         <a class="quick-link" href="#absensi" data-page-link="absensi"><span class="quick-link-icon" aria-hidden="true">◷</span><span class="quick-link-text"><strong>Absensi</strong><small>Catat kehadiran kelas</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
-        <a class="quick-link" href="#penilaian" data-page-link="penilaian" data-homework-shortcut><span class="quick-link-icon" aria-hidden="true">✎</span><span class="quick-link-text"><strong>Buat PR</strong><small>Catat tugas rumah di Nilai Harian</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
+        <a class="quick-link" href="#" data-homework-shortcut><span class="quick-link-icon" aria-hidden="true">✎</span><span class="quick-link-text"><strong>Buat PR</strong><small>Catat tugas rumah di Nilai Harian</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
         <a class="quick-link" href="#rekap" data-page-link="rekap"><span class="quick-link-icon" aria-hidden="true">▤</span><span class="quick-link-text"><strong>Rekap</strong><small>Lihat ringkasan kehadiran</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
         <a class="quick-link" href="#pengaturan" data-page-link="pengaturan"><span class="quick-link-icon" aria-hidden="true">⚙</span><span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></a>
       </div>
+      <section id="dashboardHomeworkFormPanel" class="dashboard-homework-editor" aria-labelledby="dashboardHomeworkFormTitle" hidden>
+        <div class="dashboard-homework-editor-heading"><div><h2 id="dashboardHomeworkFormTitle">Buat PR</h2><p>Catat tugas rumah untuk kelas dan mapel yang dipilih.</p></div><button type="button" class="dashboard-homework-close" data-homework-close aria-label="Tutup form PR">×</button></div>
+        <form id="dashboardHomeworkForm" class="dashboard-homework-form">
+          <label><span>Kelas</span><select id="dashboardHomeworkClass" required></select></label>
+          <label><span>Mapel</span><select id="dashboardHomeworkSubject" required></select></label>
+          <label><span>Terkait Bab (opsional)</span><select id="dashboardHomeworkChapter"><option value="">Umum / Tanpa Bab</option></select></label>
+          <label class="dashboard-homework-form-wide"><span>Isi PR / Tugas Rumah</span><input id="dashboardHomeworkText" type="text" maxlength="500" required placeholder="Tuliskan tugas rumah..."></label>
+          <label><span>Tanggal Penyetoran / Dibahas</span><input id="dashboardHomeworkDueDate" type="date" required></label>
+          <div class="dashboard-homework-form-actions"><button type="button" class="master-secondary-button" data-homework-close>Batal</button><button type="submit" class="assessment-primary-button">Simpan PR</button></div>
+          <p id="dashboardHomeworkFormStatus" class="dashboard-homework-form-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
     </section>`;
 }
 
@@ -135,11 +148,25 @@ export function initDashboard(profile) {
   const homeworkSectionElement = document.querySelector("#dashboardHomeworkSection");
   const homeworkListElement = document.querySelector("#dashboardHomeworkList");
   const homeworkStatusElement = document.querySelector("#dashboardHomeworkStatus");
+  const homeworkFormPanel = document.querySelector("#dashboardHomeworkFormPanel");
+  const homeworkForm = document.querySelector("#dashboardHomeworkForm");
+  const homeworkFormStatus = document.querySelector("#dashboardHomeworkFormStatus");
+  const homeworkClassSelect = document.querySelector("#dashboardHomeworkClass");
+  const homeworkSubjectSelect = document.querySelector("#dashboardHomeworkSubject");
+  const homeworkChapterSelect = document.querySelector("#dashboardHomeworkChapter");
+  const homeworkTextInput = document.querySelector("#dashboardHomeworkText");
+  const homeworkDueDateInput = document.querySelector("#dashboardHomeworkDueDate");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
   const homeworkShortcut = document.querySelector("[data-homework-shortcut]");
   let homeworkChaptersById = new Map();
+  let homeworkRecords = [];
   let homeworkClassNames = new Map();
   let homeworkSubjectNames = new Map();
+  let homeworkClasses = [];
+  let homeworkSubjects = [];
+  let homeworkAssignments = [];
+  let homeworkAcademic = { academicYear: "-", semester: "-" };
+  let homeworkDataReady = false;
   let attendanceHighlightTimer = null;
 
   function scrollToAttendanceList() {
@@ -154,11 +181,16 @@ export function initDashboard(profile) {
   }
 
   attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
-  homeworkShortcut?.addEventListener("click", () => {
-    sessionStorage.setItem("assessment.initialTab", "scores");
-    sessionStorage.removeItem("assessment.initialClassId");
-    sessionStorage.removeItem("assessment.initialSubjectId");
-    sessionStorage.removeItem("assessment.initialChapterId");
+  homeworkShortcut?.addEventListener("click", (event) => {
+    event.preventDefault();
+    homeworkFormPanel.hidden = false;
+    homeworkFormStatus.textContent = homeworkDataReady ? "" : "Data PR sedang dimuat. Form akan siap sebentar lagi.";
+    if (homeworkDataReady) populateHomeworkClassSelect();
+    homeworkFormPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    homeworkClassSelect.focus();
+  });
+  homeworkFormPanel.addEventListener("click", (event) => {
+    if (event.target.closest("[data-homework-close]")) homeworkFormPanel.hidden = true;
   });
   attendanceJumpCard?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -186,39 +218,78 @@ export function initDashboard(profile) {
     }).format(new Date());
   }
 
-  function renderHomeworkReminders(chapters) {
+  function availableHomeworkClasses() {
+    if (hasHeadAccess(profile)) return homeworkClasses;
+    const teacherId = profile.teacherId || profile.uid || "";
+    const classIds = new Set(homeworkAssignments.filter((item) => item.teacherId === teacherId).map((item) => item.classId));
+    return homeworkClasses.filter((item) => classIds.has(item.id));
+  }
+
+  function availableHomeworkSubjects(classId) {
+    if (hasHeadAccess(profile)) return homeworkSubjects;
+    const teacherId = profile.teacherId || profile.uid || "";
+    const subjectIds = new Set(homeworkAssignments
+      .filter((item) => item.teacherId === teacherId && item.classId === classId)
+      .map((item) => item.subjectId));
+    return homeworkSubjects.filter((item) => subjectIds.has(item.id));
+  }
+
+  function populateHomeworkChapterSelect(selectedChapterId = homeworkChapterSelect.value) {
+    const chapters = [...homeworkChaptersById.values()]
+      .filter((item) => item.classId === homeworkClassSelect.value
+        && item.subjectId === homeworkSubjectSelect.value
+        && (item.status || "Aktif") === "Aktif")
+      .sort((a, b) => String(a.order).localeCompare(String(b.order), "id", { numeric: true }));
+    homeworkChapterSelect.innerHTML = `<option value="">Umum / Tanpa Bab</option>${chapters.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === selectedChapterId ? " selected" : ""}>${escapeHtml(item.order)}. ${escapeHtml(item.title)}</option>`).join("")}`;
+    if (!chapters.some((item) => item.id === selectedChapterId)) homeworkChapterSelect.value = "";
+  }
+
+  function populateHomeworkSubjectSelect(classId, selectedSubjectId = homeworkSubjectSelect.value) {
+    const subjects = availableHomeworkSubjects(classId);
+    homeworkSubjectSelect.innerHTML = `<option value="">Pilih mapel</option>${subjects.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === selectedSubjectId ? " selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+    if (!subjects.some((item) => item.id === selectedSubjectId)) homeworkSubjectSelect.value = subjects[0]?.id || "";
+    populateHomeworkChapterSelect("");
+  }
+
+  function populateHomeworkClassSelect(selectedClassId = homeworkClassSelect.value) {
+    const classes = availableHomeworkClasses();
+    homeworkClassSelect.innerHTML = `<option value="">Pilih kelas</option>${classes.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === selectedClassId ? " selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+    if (!classes.some((item) => item.id === selectedClassId)) homeworkClassSelect.value = classes[0]?.id || "";
+    populateHomeworkSubjectSelect(homeworkClassSelect.value, "");
+  }
+
+  function renderHomeworkReminders() {
     const now = new Date();
     let nextTransition = null;
-    const items = chapters.flatMap((chapter) => (Array.isArray(chapter.stages) ? chapter.stages : [])
-      .map((stage, index) => {
-        const homework = String(stage.homework ?? "").trim();
-        const window = homeworkReminderWindow(stage.homeworkDueDate, now);
-        if (!homework || stage.homeworkDone === true || !window) return null;
-        if (window.nextTransition && (!nextTransition || window.nextTransition < nextTransition)) nextTransition = window.nextTransition;
-        if (!window.active) return null;
-        return {
-          chapter,
-          stageId: String(stage.id ?? "").trim() || `stage_${index + 1}`,
-          stageIndex: index,
-          stageLabel: String(stage.label ?? "").trim() || `Pertemuan ${index + 1}`,
-          homework,
-          homeworkDueDate: stage.homeworkDueDate,
-          ...window
-        };
-      })
-      .filter(Boolean));
-    items.sort((a, b) => a.homeworkDueDate.localeCompare(b.homeworkDueDate) || a.stageLabel.localeCompare(b.stageLabel, "id"));
+    const items = homeworkRecords.map((homework) => {
+      const text = String(homework.text ?? "").trim();
+      const window = homeworkReminderWindow(homework.dueDate, now);
+      if (!text || homework.done === true || !window) return null;
+      if (window.nextTransition && (!nextTransition || window.nextTransition < nextTransition)) nextTransition = window.nextTransition;
+      if (!window.active) return null;
+      const chapter = homework.chapterId ? homeworkChaptersById.get(homework.chapterId) : null;
+      const stage = chapter?.stages?.find((item) => item.id === homework.stageId);
+      return {
+        ...homework,
+        text,
+        chapter,
+        chapterLabel: chapter ? `${chapter.order ? `${chapter.order}. ` : ""}${chapter.title || "Bab"}` : "Umum / Tanpa Bab",
+        stageLabel: stage?.label || "",
+        ...window
+      };
+    }).filter(Boolean);
+    items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || String(a.text).localeCompare(b.text, "id"));
     homeworkSectionElement.hidden = items.length === 0;
     homeworkListElement.innerHTML = items.map((item) => {
-      const chapterTitle = `${item.chapter.order ? `${item.chapter.order}. ` : ""}${item.chapter.title || "Bab"}`;
-      const className = homeworkClassNames.get(item.chapter.classId) || item.chapter.classId || "-";
-      const subjectName = homeworkSubjectNames.get(item.chapter.subjectId) || item.chapter.subjectId || "-";
+      const className = homeworkClassNames.get(item.classId) || item.classId || "-";
+      const subjectName = homeworkSubjectNames.get(item.subjectId) || item.subjectId || "-";
+      const chapterInfo = `${item.chapterLabel}${item.stageLabel ? ` · ${item.stageLabel}` : ""}`;
       return `<article class="dashboard-homework-card">
-        <div class="dashboard-homework-meta"><strong>${escapeHtml(className)}</strong> · ${escapeHtml(subjectName)} · ${escapeHtml(chapterTitle)} · ${escapeHtml(item.stageLabel)}</div>
-        <p class="dashboard-homework-task">${escapeHtml(item.homework)}</p>
+        <div class="dashboard-homework-meta"><strong>${escapeHtml(className)}</strong> · ${escapeHtml(subjectName)} · ${escapeHtml(chapterInfo)}</div>
+        <p class="dashboard-homework-task">${escapeHtml(item.text)}</p>
         <div class="dashboard-homework-footer"><span class="dashboard-homework-time">${escapeHtml(item.timeLabel)} · ${escapeHtml(item.dateLabel)}</span>
-          <div class="dashboard-homework-actions"><a href="#penilaian" class="dashboard-homework-open" data-page-link="penilaian" data-homework-open data-class-id="${escapeHtml(item.chapter.classId)}" data-subject-id="${escapeHtml(item.chapter.subjectId)}" data-chapter-id="${escapeHtml(item.chapter.id)}">Buka Nilai</a>
-            <button type="button" data-homework-complete data-chapter-id="${escapeHtml(item.chapter.id)}" data-stage-id="${escapeHtml(item.stageId)}">✓ Selesai / Sudah Disetorkan</button>
+          <div class="dashboard-homework-actions"><a href="#penilaian" class="dashboard-homework-open" data-page-link="penilaian" data-homework-open data-class-id="${escapeHtml(item.classId)}" data-subject-id="${escapeHtml(item.subjectId)}" data-chapter-id="${escapeHtml(item.chapterId || "")}">Buka Nilai</a>
+            <button type="button" data-homework-complete data-homework-id="${escapeHtml(item.id)}">✓ Selesai / Sudah Disetorkan</button>
           </div>
         </div>
       </article>`;
@@ -227,45 +298,59 @@ export function initDashboard(profile) {
     if (nextTransition && homeworkSectionElement.isConnected) {
       const delay = Math.max(0, Math.min(nextTransition.getTime() - now.getTime(), 2147483647));
       dashboardHomeworkTimer = setTimeout(() => {
-        if (homeworkSectionElement.isConnected) renderHomeworkReminders(chapters);
+        if (homeworkSectionElement.isConnected) renderHomeworkReminders();
       }, delay);
     } else {
       dashboardHomeworkTimer = null;
     }
   }
 
-  async function loadHomeworkReminders(assignments, classNames, subjectNames) {
+  async function loadHomeworkData(assignments, classNames, subjectNames, classes, subjects, academic) {
     homeworkClassNames = classNames;
     homeworkSubjectNames = subjectNames;
+    homeworkAssignments = assignments;
+    homeworkClasses = classes;
+    homeworkSubjects = subjects;
+    homeworkAcademic = academic;
     homeworkStatusElement.hidden = true;
     homeworkStatusElement.textContent = "";
     try {
-      let chapterSnapshots;
+      let chapterSnapshots = [];
+      let homeworkSnapshots = [];
       if (hasHeadAccess(profile)) {
-        chapterSnapshots = (await getDocs(collection(db, "assessmentChapters"))).docs;
+        const [chapterSnapshot, homeworkSnapshot] = await Promise.all([
+          getDocs(collection(db, "assessmentChapters")),
+          getDocs(collection(db, "homeworks"))
+        ]);
+        chapterSnapshots = chapterSnapshot.docs;
+        homeworkSnapshots = homeworkSnapshot.docs;
       } else {
         const teacherId = profile.teacherId || profile.uid || "";
         const assignedPairs = new Map(assignments
           .filter((item) => item.teacherId === teacherId && item.classId && item.subjectId)
           .map((item) => [`${item.classId}|${item.subjectId}`, { classId: item.classId, subjectId: item.subjectId }]));
-        const snapshotsById = new Map();
-        await Promise.all([...assignedPairs.values()].map(async (pair) => {
-          const snapshot = await getDocs(query(
-            collection(db, "assessmentChapters"),
-            where("classId", "==", pair.classId),
-            where("subjectId", "==", pair.subjectId)
-          ));
-          snapshot.docs.forEach((chapterSnapshot) => snapshotsById.set(chapterSnapshot.id, chapterSnapshot));
+        const results = await Promise.all([...assignedPairs.values()].map(async (pair) => {
+          const [chapterSnapshot, homeworkSnapshot] = await Promise.all([
+            getDocs(query(collection(db, "assessmentChapters"), where("classId", "==", pair.classId), where("subjectId", "==", pair.subjectId))),
+            getDocs(query(collection(db, "homeworks"), where("classId", "==", pair.classId), where("subjectId", "==", pair.subjectId)))
+          ]);
+          return { chapters: chapterSnapshot.docs, homeworks: homeworkSnapshot.docs };
         }));
-        chapterSnapshots = [...snapshotsById.values()];
+        chapterSnapshots = results.flatMap((result) => result.chapters);
+        homeworkSnapshots = results.flatMap((result) => result.homeworks);
       }
       const chapters = chapterSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
       homeworkChaptersById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
-      renderHomeworkReminders(chapters);
+      homeworkRecords = homeworkSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+      homeworkDataReady = true;
+      populateHomeworkClassSelect();
+      homeworkFormStatus.textContent = "";
+      renderHomeworkReminders();
     } catch (error) {
       homeworkSectionElement.hidden = true;
-      homeworkStatusElement.textContent = "Pengingat PR belum dapat dimuat.";
+      homeworkStatusElement.textContent = "Data PR belum dapat dimuat.";
       homeworkStatusElement.hidden = false;
+      homeworkFormStatus.textContent = "Form PR belum dapat digunakan karena data gagal dimuat.";
       console.error(error);
     }
   }
@@ -276,40 +361,77 @@ export function initDashboard(profile) {
       sessionStorage.setItem("assessment.initialTab", "scores");
       sessionStorage.setItem("assessment.initialClassId", openLink.dataset.classId);
       sessionStorage.setItem("assessment.initialSubjectId", openLink.dataset.subjectId);
-      sessionStorage.setItem("assessment.initialChapterId", openLink.dataset.chapterId);
+      if (openLink.dataset.chapterId) sessionStorage.setItem("assessment.initialChapterId", openLink.dataset.chapterId);
+      else sessionStorage.removeItem("assessment.initialChapterId");
       return;
     }
     const completeButton = event.target.closest("[data-homework-complete]");
     if (!completeButton) return;
-    const chapter = homeworkChaptersById.get(completeButton.dataset.chapterId);
-    const rawStages = Array.isArray(chapter?.stages) ? chapter.stages : [];
-    const stageIndex = rawStages.findIndex((stage, index) => (String(stage.id ?? "").trim() || `stage_${index + 1}`) === completeButton.dataset.stageId);
-    if (!chapter || stageIndex < 0) {
-      homeworkStatusElement.textContent = "Bab dan tahapan PR tidak ditemukan.";
+    const homework = homeworkRecords.find((item) => item.id === completeButton.dataset.homeworkId);
+    if (!homework) {
+      homeworkStatusElement.textContent = "Catatan PR tidak ditemukan.";
       homeworkStatusElement.hidden = false;
       return;
     }
     completeButton.disabled = true;
     completeButton.textContent = "Menyimpan...";
-    const updatedStages = rawStages.map((stage, index) => ({
-      ...stage,
-      homework: String(stage.homework ?? "").trim(),
-      homeworkDueDate: String(stage.homeworkDueDate ?? "").trim(),
-      homeworkDone: index === stageIndex ? true : stage.homeworkDone === true
-    }));
     try {
-      await updateDoc(doc(db, "assessmentChapters", chapter.id), { stages: updatedStages, updatedAt: serverTimestamp() });
-      const updatedChapter = { ...chapter, stages: updatedStages };
-      homeworkChaptersById.set(chapter.id, updatedChapter);
+      await updateDoc(doc(db, "homeworks", homework.id), { done: true, updatedAt: serverTimestamp() });
+      homeworkRecords = homeworkRecords.map((item) => item.id === homework.id ? { ...item, done: true } : item);
       homeworkStatusElement.hidden = true;
       homeworkStatusElement.textContent = "";
-      renderHomeworkReminders([...homeworkChaptersById.values()]);
+      renderHomeworkReminders();
     } catch (error) {
       completeButton.disabled = false;
       completeButton.textContent = "✓ Selesai / Sudah Disetorkan";
       homeworkStatusElement.textContent = "PR belum berhasil ditandai selesai. Silakan coba lagi.";
       homeworkStatusElement.hidden = false;
       console.error(error);
+    }
+  });
+
+  homeworkClassSelect.addEventListener("change", () => populateHomeworkSubjectSelect(homeworkClassSelect.value, ""));
+  homeworkSubjectSelect.addEventListener("change", () => populateHomeworkChapterSelect(""));
+  homeworkForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = homeworkTextInput.value.trim();
+    const dueDate = homeworkDueDateInput.value;
+    if (!homeworkDataReady || !homeworkClassSelect.value || !homeworkSubjectSelect.value || !text || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      homeworkFormStatus.textContent = "Lengkapi kelas, mapel, isi PR, dan tanggal penyetoran.";
+      return;
+    }
+    const submitButton = homeworkForm.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    submitButton.textContent = "Menyimpan...";
+    homeworkFormStatus.textContent = "";
+    const payload = {
+      classId: homeworkClassSelect.value,
+      subjectId: homeworkSubjectSelect.value,
+      chapterId: homeworkChapterSelect.value || "",
+      stageId: "",
+      text,
+      dueDate,
+      done: false,
+      academicYear: homeworkAcademic.academicYear || "-",
+      semester: homeworkAcademic.semester || "-",
+      createdByUid: profile.uid || profile.id || "",
+      createdByName: profile.displayName || profile.name || "Pengguna",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+    try {
+      const homeworkRef = await addDoc(collection(db, "homeworks"), payload);
+      homeworkRecords = [...homeworkRecords, { id: homeworkRef.id, ...payload }];
+      homeworkForm.reset();
+      homeworkFormPanel.hidden = true;
+      populateHomeworkClassSelect("");
+      renderHomeworkReminders();
+    } catch (error) {
+      homeworkFormStatus.textContent = error.message || "PR belum berhasil disimpan.";
+      console.error(error);
+    } finally {
+      submitButton.disabled = false;
+      submitButton.textContent = "Simpan PR";
     }
   });
 
@@ -335,6 +457,7 @@ export function initDashboard(profile) {
       const activeStudents = studentSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
       const activeTeachers = teacherSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
       const activeClasses = classSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
+      const activeSubjects = subjectSnapshot.docs.filter((snapshot) => (snapshot.data().status || "Aktif") === "Aktif");
       const assignments = assignmentSnapshot.docs.map((snapshot) => {
         const data = snapshot.data();
         return { teacherId: data.teacherId || "", classId: data.classId || "", subjectId: data.subjectId || "", status: data.status || "Aktif" };
@@ -343,7 +466,14 @@ export function initDashboard(profile) {
       const classNameById = new Map(classSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
       const subjectNameById = new Map(subjectSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
       const activeClassIds = new Set(activeClasses.map((snapshot) => snapshot.id));
-      loadHomeworkReminders(assignments, classNameById, subjectNameById);
+      loadHomeworkData(
+        assignments,
+        classNameById,
+        subjectNameById,
+        activeClasses.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id })),
+        activeSubjects.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id })),
+        academicData
+      );
 
       const teachingByClass = new Map();
       assignments.filter((item) => item.teacherId === profile.teacherId && item.classId).forEach((item) => {

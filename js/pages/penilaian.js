@@ -48,9 +48,9 @@ function homeworkDueDateLabel(value) {
 
 function defaultStages() {
   return [
-    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama.", homework: "", homeworkDueDate: "", homeworkDone: false },
-    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan.", homework: "", homeworkDueDate: "", homeworkDone: false },
-    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab.", homework: "", homeworkDueDate: "", homeworkDone: false }
+    { id: "f1", label: "F1: Formatif 1", type: "Formatif", guide: "Nilai proses belajar atau latihan pertama." },
+    { id: "f2", label: "F2: Formatif 2", type: "Formatif", guide: "Nilai tugas atau praktik lanjutan." },
+    { id: "sumatif", label: "Sumatif: Ulangan Bab", type: "Sumatif", guide: "Nilai pemahaman siswa di akhir bab." }
   ];
 }
 
@@ -60,10 +60,7 @@ function stagesForChapter(chapter) {
     id: clean(stage.id) || `stage_${index + 1}`,
     label: clean(stage.label) || `Pertemuan ${index + 1}`,
     type: stage.type === "Sumatif" ? "Sumatif" : "Formatif",
-    guide: clean(stage.guide),
-    homework: clean(stage.homework),
-    homeworkDueDate: clean(stage.homeworkDueDate),
-    homeworkDone: stage.homeworkDone === true
+    guide: clean(stage.guide)
   }));
 }
 
@@ -158,9 +155,9 @@ export async function initPenilaian(profile) {
   sessionStorage.removeItem("assessment.initialSubjectId");
   sessionStorage.removeItem("assessment.initialChapterId");
   const state = {
-    classes: [], subjects: [], students: [], assignments: [], chapters: [], scores: [],
+    classes: [], subjects: [], students: [], assignments: [], chapters: [], scores: [], homeworks: [],
     academicYear: "-", semester: "-", tab: initialTab === "scores" ? "scores" : "chapters", classId: initialClassId, subjectId: initialSubjectId, chapterId: initialChapterId,
-    busy: false, homeworkEditorOpen: false, homeworkStageId: "", dialogStageBaseline: []
+    busy: false, homeworkEditorOpen: false, homeworkId: "", homeworkStageId: "", dialogStageBaseline: []
   };
 
   function setNotice(message, isError = false) {
@@ -237,26 +234,37 @@ export async function initPenilaian(profile) {
     const students = state.students.filter((item) => item.classId === state.classId).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
     const chapter = state.chapters.find((item) => item.id === state.chapterId);
     const stages = stagesForChapter(chapter);
-    const homeworkStages = stages.filter((stage) => stage.homework);
-    const selectedHomeworkStage = stages.find((stage) => stage.id === state.homeworkStageId) || stages.find((stage) => stage.homework) || stages[0];
+    const homeworks = state.homeworks.filter((item) => item.classId === state.classId
+      && item.subjectId === state.subjectId
+      && (!item.chapterId || item.chapterId === state.chapterId));
+    const selectedHomework = homeworks.find((item) => item.id === state.homeworkId);
+    const formChapterId = selectedHomework ? selectedHomework.chapterId || "" : state.chapterId || "";
+    const formStages = formChapterId ? stagesForChapter(state.chapters.find((item) => item.id === formChapterId)) : [];
     const scoreDoc = state.scores.find((item) => item.id === idForScore(state.classId, state.subjectId, state.chapterId));
     const savedScores = scoreDoc?.scores || {};
     return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Isi nilai 0–100; kosongkan kolom jika siswa belum mengikuti penilaian.</p>
       ${renderFilter(true)}
       <div class="assessment-formula">Formatif = nilai proses harian (tugas, praktik, atau hafalan). Sumatif = nilai ulangan akhir bab. Rata-rata Bab siap disalin ke kolom Sumatif di RDM; nilainya dihitung dari semua tahapan yang sudah diisi.</div>
-      ${chapter ? `<article class="assessment-chapter-info"><div><span class="assessment-info-kicker">BAB YANG DINILAI</span><h2>${escapeHtml(chapter.title)}</h2><p><strong>TP Global:</strong> ${escapeHtml(chapter.tpText || "Belum diisi")}</p></div><div><details class="assessment-guide-details"><summary>Panduan Penilaian per Pertemuan &mdash; Lihat selengkapnya</summary><ul>${stages.map((stage) => `<li><strong>${escapeHtml(stage.label)}</strong> <span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span>${stage.guide ? ` <span class="assessment-stage-guide">- ${escapeHtml(stage.guide)}</span>` : ""}</li>`).join("")}</ul></details></div></article>
+      ${chapter ? `<article class="assessment-chapter-info"><div><span class="assessment-info-kicker">BAB YANG DINILAI</span><h2>${escapeHtml(chapter.title)}</h2><p><strong>TP Global:</strong> ${escapeHtml(chapter.tpText || "Belum diisi")}</p></div><div><details class="assessment-guide-details"><summary>Panduan Penilaian per Pertemuan &mdash; Lihat selengkapnya</summary><ul>${stages.map((stage) => `<li><strong>${escapeHtml(stage.label)}</strong> <span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span>${stage.guide ? ` <span class="assessment-stage-guide">- ${escapeHtml(stage.guide)}</span>` : ""}</li>`).join("")}</ul></details></div></article>` : ""}
       <section class="assessment-homework-area" aria-label="Pengelolaan PR">
-        <div class="assessment-homework-toolbar">${homeworkStages.length ? `<aside class="assessment-homework-reminder" aria-label="Pengingat PR"><strong>Pengingat PR / Tugas Rumah</strong><ul>${homeworkStages.map((stage) => `<li class="${stage.homeworkDone ? "is-done" : ""}"><div><span><strong>${escapeHtml(stage.label)}:</strong> ${escapeHtml(stage.homework)}</span>${homeworkDueDateLabel(stage.homeworkDueDate) ? `<small>Disetorkan: ${escapeHtml(homeworkDueDateLabel(stage.homeworkDueDate))}</small>` : ""}</div><button type="button" data-assessment-action="toggle-homework-done" data-stage-id="${escapeHtml(stage.id)}" data-homework-done="${stage.homeworkDone}">${stage.homeworkDone ? "Batal Selesai" : "✓ PR Selesai"}</button></li>`).join("")}</ul></aside>` : ""}
-          <button type="button" class="assessment-homework-action" data-assessment-action="toggle-homework">${homeworkStages.length ? "Kelola PR" : "+ Catat PR"}</button>
+        <div class="assessment-homework-toolbar">${homeworks.length ? `<aside class="assessment-homework-reminder" aria-label="Pengingat PR"><strong>Pengingat PR / Tugas Rumah</strong><ul>${homeworks.map((homework) => {
+          const homeworkChapter = state.chapters.find((item) => item.id === homework.chapterId);
+          const homeworkStage = stagesForChapter(homeworkChapter).find((stage) => stage.id === homework.stageId);
+          const label = homework.chapterId ? (homeworkStage?.label || homeworkChapter?.title || "Bab") : "";
+          const dueDate = homeworkDueDateLabel(homework.dueDate);
+          return `<li class="${homework.done === true ? "is-done" : ""}"><div><span>${label ? `<strong>${escapeHtml(label)}:</strong>` : '<small class="assessment-homework-general">Umum</small>'} ${escapeHtml(homework.text)}</span><small>Disetorkan: ${escapeHtml(dueDate || homework.dueDate || "-")}</small></div><button type="button" data-assessment-action="toggle-homework-done" data-homework-id="${escapeHtml(homework.id)}" data-homework-done="${homework.done === true}">${homework.done === true ? "Batal Selesai" : "✓ PR Selesai"}</button></li>`;
+        }).join("")}</ul></aside>` : ""}
+          <button type="button" class="assessment-homework-action" data-assessment-action="toggle-homework">${homeworks.length ? "Kelola PR" : "+ Catat PR"}</button>
         </div>
         ${state.homeworkEditorOpen ? `<form class="assessment-homework-form" data-homework-form>
-          <label><span>Pilih Tahapan/Pertemuan</span><select data-homework-stage required>${stages.map((stage) => `<option value="${escapeHtml(stage.id)}"${selectedOption(stage.id, selectedHomeworkStage?.id)}>${escapeHtml(stage.label)}</option>`).join("")}</select></label>
-          <label><span>Isi PR / Tugas Rumah</span><input type="text" data-homework-value maxlength="300" placeholder="Contoh: Hafalkan ayat 6–11 di rumah." value="${escapeHtml(selectedHomeworkStage?.homework || "")}"></label>
-          <label><span>Tanggal Penyetoran / Dibahas</span><input type="date" data-homework-date value="${escapeHtml(selectedHomeworkStage?.homeworkDueDate || "")}"></label>
+          ${homeworks.length ? `<label><span>PR yang dikelola</span><select data-homework-record><option value="">+ Catat PR Baru</option>${homeworks.map((homework) => `<option value="${escapeHtml(homework.id)}"${selectedOption(homework.id, selectedHomework?.id)}>${escapeHtml(homework.text)}</option>`).join("")}</select></label>` : ""}
+          <label><span>Tahapan (opsional)</span><select data-homework-stage><option value="">Tanpa tahapan</option>${formStages.map((stage) => `<option value="${escapeHtml(stage.id)}"${selectedOption(stage.id, state.homeworkStageId)}>${escapeHtml(stage.label)}</option>`).join("")}</select></label>
+          <label><span>Isi PR / Tugas Rumah</span><input type="text" data-homework-value maxlength="500" required placeholder="Tuliskan tugas rumah..." value="${escapeHtml(selectedHomework?.text || "")}"></label>
+          <label><span>Tanggal Penyetoran / Dibahas</span><input type="date" data-homework-date required value="${escapeHtml(selectedHomework?.dueDate || "")}"></label>
           <div class="assessment-homework-form-actions"><button type="submit" class="assessment-primary-button">Simpan PR</button><button type="button" class="master-secondary-button" data-assessment-action="cancel-homework">Batal</button></div>
         </form>` : ""}
       </section>
-      <div class="assessment-table-wrap"><table class="assessment-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${stages.map((stage) => `<th><span class="assessment-stage-header-label">${escapeHtml(stage.label)}</span><span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span></th>`).join("")}<th>Rata-rata Bab</th></tr></thead><tbody>${students.length ? students.map((student, index) => {
+      ${chapter ? `<div class="assessment-table-wrap"><table class="assessment-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${stages.map((stage) => `<th><span class="assessment-stage-header-label">${escapeHtml(stage.label)}</span><span class="assessment-stage-type assessment-stage-type--${stage.type === "Sumatif" ? "sumatif" : "formatif"}">${escapeHtml(stage.type)}</span></th>`).join("")}<th>Rata-rata Bab</th></tr></thead><tbody>${students.length ? students.map((student, index) => {
         const saved = savedScores[student.id] || {};
         const values = stages.map((stage, stageIndex) => legacyStageValue(saved, stage, stageIndex));
         const avg = average(values);
@@ -290,7 +298,7 @@ export async function initPenilaian(profile) {
   }
 
   function renderStageEditorRows(stages) {
-    const rows = stages.length ? stages : [{ id: newStageId(), label: "", type: "Formatif", guide: "", homework: "" }];
+    const rows = stages.length ? stages : [{ id: newStageId(), label: "", type: "Formatif", guide: "" }];
     document.querySelector("#assessmentStageRows").innerHTML = rows.map((stage, index) => `<article class="assessment-stage-row" data-stage-row>
       <input type="hidden" data-stage-id value="${escapeHtml(stage.id || newStageId())}">
       <div class="assessment-stage-card-top"><span class="assessment-stage-number" aria-label="Tahapan ${index + 1}">${index + 1}</span>
@@ -340,9 +348,10 @@ export async function initPenilaian(profile) {
 
   async function loadData() {
     setNotice("Memuat data penilaian...");
-    const [classSnap, subjectSnap, studentSnap, assignmentSnap, chapterSnap, scoreSnap, academicSnap] = await Promise.all([
+    const [classSnap, subjectSnap, studentSnap, assignmentSnap, chapterSnap, scoreSnap, homeworkSnap, academicSnap] = await Promise.all([
       getDocs(collection(db, "classes")), getDocs(collection(db, "subjects")), getDocs(collection(db, "students")),
-      getDocs(collection(db, "teachingAssignments")), getDocs(collection(db, "assessmentChapters")), getDocs(collection(db, "assessmentScores")), getDoc(doc(db, "settings", "academic"))
+      getDocs(collection(db, "teachingAssignments")), getDocs(collection(db, "assessmentChapters")), getDocs(collection(db, "assessmentScores")),
+      getDocs(collection(db, "homeworks")), getDoc(doc(db, "settings", "academic"))
     ]);
     const active = (snapshot) => (snapshot.data().status || "Aktif") === "Aktif";
     state.classes = classSnap.docs.filter(active).map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id }));
@@ -353,6 +362,7 @@ export async function initPenilaian(profile) {
     state.assignments = assignmentSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })).filter((item) => (item.status || "Aktif") === "Aktif");
     state.chapters = chapterSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
     state.scores = scoreSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+    state.homeworks = homeworkSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
     const academic = academicSnap.exists() ? academicSnap.data() : {};
     state.academicYear = academic.academicYear || "-";
     state.semester = academic.semester || "-";
@@ -389,28 +399,22 @@ export async function initPenilaian(profile) {
       if (action === "add-chapter") openChapterEditor();
       if (action === "edit-chapter") openChapterEditor(state.chapters.find((item) => item.id === actionButton.dataset.id));
       if (action === "toggle-homework") {
-        const chapter = state.chapters.find((item) => item.id === state.chapterId);
-        const stages = stagesForChapter(chapter);
-        state.homeworkStageId = stages.find((stage) => stage.homework)?.id || stages[0]?.id || "";
+        const homeworks = state.homeworks.filter((item) => item.classId === state.classId
+          && item.subjectId === state.subjectId
+          && (!item.chapterId || item.chapterId === state.chapterId));
+        const selected = homeworks[0];
+        state.homeworkId = selected?.id || "";
+        state.homeworkStageId = selected?.stageId || "";
         state.homeworkEditorOpen = true;
         renderTabs();
       }
       if (action === "cancel-homework") { state.homeworkEditorOpen = false; renderTabs(); }
       if (action === "toggle-homework-done") {
-        const chapter = state.chapters.find((item) => item.id === state.chapterId);
-        const stages = stagesForChapter(chapter);
-        const stageIndex = stages.findIndex((stage) => stage.id === actionButton.dataset.stageId);
-        if (!chapter || stageIndex < 0) return setNotice("Bab dan tahapan PR tidak ditemukan.", true);
-        const stageRecords = Array.isArray(chapter.stages) && chapter.stages.length ? chapter.stages : stages;
+        const homework = state.homeworks.find((item) => item.id === actionButton.dataset.homeworkId);
+        if (!homework) return setNotice("Catatan PR tidak ditemukan.", true);
         const homeworkDone = actionButton.dataset.homeworkDone !== "true";
-        const updatedStages = stageRecords.map((stage, index) => ({
-          ...stage,
-          homework: clean(stage.homework),
-          homeworkDueDate: clean(stage.homeworkDueDate),
-          homeworkDone: index === stageIndex ? homeworkDone : stage.homeworkDone === true
-        }));
-        await updateDoc(doc(db, "assessmentChapters", chapter.id), { stages: updatedStages, updatedAt: serverTimestamp() });
-        state.chapters = state.chapters.map((item) => item.id === chapter.id ? { ...item, stages: updatedStages } : item);
+        await updateDoc(doc(db, "homeworks", homework.id), { done: homeworkDone, updatedAt: serverTimestamp() });
+        state.homeworks = state.homeworks.map((item) => item.id === homework.id ? { ...item, done: homeworkDone } : item);
         renderTabs();
         setNotice(homeworkDone ? "PR ditandai selesai." : "Status selesai PR dibatalkan.");
       }
@@ -459,20 +463,23 @@ export async function initPenilaian(profile) {
   });
 
   content.addEventListener("change", (event) => {
+    const homeworkRecord = event.target.closest("[data-homework-record]");
+    if (homeworkRecord) {
+      state.homeworkId = homeworkRecord.value;
+      state.homeworkStageId = state.homeworks.find((item) => item.id === state.homeworkId)?.stageId || "";
+      renderTabs();
+      return;
+    }
     const homeworkStage = event.target.closest("[data-homework-stage]");
     if (homeworkStage) {
-      const chapter = state.chapters.find((item) => item.id === state.chapterId);
-      const stage = stagesForChapter(chapter).find((item) => item.id === homeworkStage.value);
-      const homeworkInput = content.querySelector("[data-homework-value]");
-      const homeworkDateInput = content.querySelector("[data-homework-date]");
-      if (homeworkInput) homeworkInput.value = stage?.homework || "";
-      if (homeworkDateInput) homeworkDateInput.value = stage?.homeworkDueDate || "";
       state.homeworkStageId = homeworkStage.value;
       return;
     }
     const filter = event.target.closest("[data-assessment-filter]");
     if (!filter) return;
     state.homeworkEditorOpen = false;
+    state.homeworkId = "";
+    state.homeworkStageId = "";
     if (filter.dataset.assessmentFilter === "class") { state.classId = filter.value; state.subjectId = ""; state.chapterId = ""; }
     if (filter.dataset.assessmentFilter === "subject") { state.subjectId = filter.value; state.chapterId = ""; }
     if (filter.dataset.assessmentFilter === "chapter") state.chapterId = filter.value;
@@ -483,18 +490,7 @@ export async function initPenilaian(profile) {
   chapterForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const chapterId = document.querySelector("#assessmentChapterId").value;
-    const editorStages = readStageEditorRows();
-    const existingChapter = state.chapters.find((item) => item.id === chapterId);
-    const existingHomework = new Map(stagesForChapter(existingChapter).map((stage) => [stage.id, stage]));
-    const stages = editorStages.map((stage) => {
-      const previous = existingHomework.get(stage.id);
-      return {
-        ...stage,
-        homework: previous?.homework || "",
-        homeworkDueDate: previous?.homeworkDueDate || "",
-        homeworkDone: previous?.homeworkDone === true
-      };
-    });
+    const stages = readStageEditorRows();
     const payload = {
       classId: document.querySelector("#assessmentChapterClass").value,
       subjectId: document.querySelector("#assessmentChapterSubject").value,
@@ -530,31 +526,49 @@ export async function initPenilaian(profile) {
     const form = event.target.closest("[data-homework-form]");
     if (!form) return;
     event.preventDefault();
-    const chapter = state.chapters.find((item) => item.id === state.chapterId);
-    const stageId = form.querySelector("[data-homework-stage]").value;
-    const homework = form.querySelector("[data-homework-value]").value.trim();
-    const homeworkDueDate = form.querySelector("[data-homework-date]").value;
-    const stages = stagesForChapter(chapter);
-    const selectedStageIndex = stages.findIndex((stage) => stage.id === stageId);
-    if (!chapter || selectedStageIndex < 0) return setNotice("Bab dan tahapan PR tidak ditemukan.", true);
-    const stageRecords = Array.isArray(chapter.stages) && chapter.stages.length ? chapter.stages : stages;
-    const previousStage = stages[selectedStageIndex];
-    const homeworkDone = previousStage.homework === homework && previousStage.homeworkDueDate === homeworkDueDate
-      ? previousStage.homeworkDone
-      : false;
-    const updatedStages = stageRecords.map((stage, index) => ({
-      ...stage,
-      homework: index === selectedStageIndex ? homework : clean(stage.homework),
-      homeworkDueDate: index === selectedStageIndex ? homeworkDueDate : clean(stage.homeworkDueDate),
-      homeworkDone: index === selectedStageIndex ? homeworkDone : stage.homeworkDone === true
-    }));
+    const homeworkId = form.querySelector("[data-homework-record]")?.value || "";
+    const existingHomework = state.homeworks.find((item) => item.id === homeworkId);
+    const text = form.querySelector("[data-homework-value]").value.trim();
+    const dueDate = form.querySelector("[data-homework-date]").value;
+    const stageId = form.querySelector("[data-homework-stage]").value || "";
+    if (!state.classId || !state.subjectId || !text || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      return setNotice("Lengkapi kelas, mapel, isi PR, dan tanggal penyetoran.", true);
+    }
+    const homework = {
+      classId: existingHomework?.classId || state.classId,
+      subjectId: existingHomework?.subjectId || state.subjectId,
+      chapterId: existingHomework ? existingHomework.chapterId || "" : state.chapterId || "",
+      stageId,
+      text,
+      dueDate,
+      academicYear: state.academicYear,
+      semester: state.semester
+    };
     const submitButton = form.querySelector('[type="submit"]');
     submitButton.disabled = true;
     submitButton.textContent = "Menyimpan...";
     try {
-      await updateDoc(doc(db, "assessmentChapters", chapter.id), { stages: updatedStages, updatedAt: serverTimestamp() });
-      state.chapters = state.chapters.map((item) => item.id === chapter.id ? { ...item, stages: updatedStages } : item);
+      if (existingHomework) {
+        const done = existingHomework.text === text && existingHomework.dueDate === dueDate ? existingHomework.done === true : false;
+        const payload = { ...homework, done, updatedAt: serverTimestamp() };
+        await updateDoc(doc(db, "homeworks", existingHomework.id), payload);
+        state.homeworks = state.homeworks.map((item) => item.id === existingHomework.id ? { ...item, ...payload } : item);
+      } else {
+        const newDoc = doc(collection(db, "homeworks"));
+        const newHomework = {
+          ...homework,
+          done: false,
+          createdByUid: userUid,
+          createdByName: userName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+        await setDoc(newDoc, newHomework);
+        state.homeworks.push({ id: newDoc.id, ...newHomework });
+      }
       state.homeworkEditorOpen = false;
+      state.homeworkId = "";
+      state.homeworkStageId = "";
       renderTabs();
       setNotice("PR berhasil disimpan.");
     } catch (error) {

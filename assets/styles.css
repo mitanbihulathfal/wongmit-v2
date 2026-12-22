@@ -468,6 +468,21 @@ button { cursor: pointer; }
 .dashboard-homework-actions button:hover { background: #ecfdf3; }
 .dashboard-homework-actions button:disabled { cursor: wait; opacity: .65; }
 .dashboard-homework-status:not([hidden]) { background: #fff1f2; border-left: 3px solid #be405a; border-radius: 4px; color: #8f293f; font-size: 12px; margin: 10px 0 0; padding: 8px 10px; }
+.dashboard-homework-editor { background: #fff; border: 1px solid #dce4ed; border-left: 4px solid var(--gold); border-radius: 9px; margin-top: 18px; padding: 16px; }
+.dashboard-homework-editor[hidden] { display: none; }
+.dashboard-homework-editor-heading { align-items: flex-start; display: flex; justify-content: space-between; margin-bottom: 14px; }
+.dashboard-homework-editor-heading h2 { color: var(--navy); font-family: "Manrope", sans-serif; font-size: 17px; margin: 0; }
+.dashboard-homework-editor-heading p { color: #738096; font-size: 11px; margin: 4px 0 0; }
+.dashboard-homework-close { background: #f1f5f9; border: 1px solid #dce4ed; border-radius: 6px; color: #526176; font-size: 22px; line-height: 1; min-height: 36px; width: 36px; }
+.dashboard-homework-form { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-homework-form label { display: grid; gap: 5px; min-width: 0; }
+.dashboard-homework-form label > span { color: #39485c; font-size: 12px; font-weight: 800; }
+.dashboard-homework-form input, .dashboard-homework-form select { background: #fff; border: 1px solid #b9c6d5; border-radius: 6px; color: #17263b; font: inherit; font-size: 14px; min-height: 42px; min-width: 0; padding: 7px 10px; width: 100%; }
+.dashboard-homework-form-wide { grid-column: 1 / -1; }
+.dashboard-homework-form-actions { align-items: center; align-self: end; display: flex; gap: 8px; justify-content: flex-end; }
+.dashboard-homework-form-actions button { min-height: 42px; }
+.dashboard-homework-form-status:not(:empty) { background: #fff1f2; border-left: 3px solid #be405a; border-radius: 4px; color: #8f293f; font-size: 12px; grid-column: 1 / -1; margin: 0; padding: 8px 10px; }
+.assessment-homework-general { background: #f1f5f9; border-radius: 999px; color: #526176; display: inline-block; font-size: 10px; font-weight: 800; margin-right: 5px; padding: 2px 7px; }
 .dashboard-attendance-section { background: transparent; border: 1px solid transparent; border-radius: 12px; margin-top: 18px; padding: 8px; }
 .dashboard-section-heading { align-items: flex-end; display: flex; justify-content: space-between; margin-top: 0; }
 .dashboard-section-heading h2 { font-family: "Manrope", sans-serif; font-size: 16px; letter-spacing: 0; margin: 0; }
@@ -599,6 +614,9 @@ button { cursor: pointer; }
 
 @media (max-width: 767px) {
   .sidebar-toggle[aria-expanded="true"] { visibility: hidden; }
+  .dashboard-homework-form { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-homework-form-wide, .dashboard-homework-form-actions, .dashboard-homework-form-status:not(:empty) { grid-column: 1; }
+  .dashboard-homework-form-actions { flex-wrap: wrap; }
 }
 
 @media (min-width: 1120px) {
