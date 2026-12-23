@@ -101,7 +101,10 @@ export function renderDashboard(profile) {
       <section id="dashboardHomeworkSection" class="dashboard-homework-section" aria-labelledby="dashboardHomeworkTitle" hidden>
         <div class="dashboard-section-heading"><div><h2 id="dashboardHomeworkTitle">Pengingat PR</h2><p>PR yang perlu diingatkan menjelang waktu penyetoran.</p></div></div>
         <div id="dashboardHomeworkList" class="dashboard-homework-list"></div>
-        <p id="dashboardHomeworkInfo" class="dashboard-homework-info" hidden></p>
+      </section>
+      <section id="dashboardHomeworkTodaySection" class="dashboard-homework-today-section" aria-labelledby="dashboardHomeworkTodayTitle" hidden>
+        <div class="dashboard-section-heading"><div><h2 id="dashboardHomeworkTodayTitle">PR Hari Ini</h2><p>Daftar tugas rumah yang dijadwalkan hari ini.</p></div></div>
+        <div id="dashboardHomeworkTodayList" class="dashboard-homework-today-list"></div>
       </section>
       <p id="dashboardHomeworkStatus" class="dashboard-homework-status" role="status" aria-live="polite" hidden></p>
 
@@ -151,8 +154,9 @@ export function initDashboard(profile) {
   const attendanceListElement = document.querySelector("#dashboardAttendanceList");
   const homeworkSectionElement = document.querySelector("#dashboardHomeworkSection");
   const homeworkListElement = document.querySelector("#dashboardHomeworkList");
+  const homeworkTodaySectionElement = document.querySelector("#dashboardHomeworkTodaySection");
+  const homeworkTodayListElement = document.querySelector("#dashboardHomeworkTodayList");
   const homeworkStatusElement = document.querySelector("#dashboardHomeworkStatus");
-  const homeworkInfoElement = document.querySelector("#dashboardHomeworkInfo");
   const homeworkFormPanel = document.querySelector("#dashboardHomeworkFormPanel");
   const homeworkForm = document.querySelector("#dashboardHomeworkForm");
   const homeworkFormStatus = document.querySelector("#dashboardHomeworkFormStatus");
@@ -283,15 +287,15 @@ export function initDashboard(profile) {
   function renderHomeworkReminders() {
     const now = new Date();
     let nextTransition = null;
-    const items = homeworkRecords.map((homework) => {
+    const ownedItems = [];
+    const todayItems = [];
+    homeworkRecords.forEach((homework) => {
       const text = String(homework.text ?? "").trim();
       const window = homeworkReminderWindow(homework.dueDate, now);
-      if (!text || homework.done === true || !window) return null;
-      if (window.nextTransition && (!nextTransition || window.nextTransition < nextTransition)) nextTransition = window.nextTransition;
-      if (!window.active) return null;
+      if (!text || homework.done === true || !window) return;
       const chapter = homework.chapterId ? homeworkChaptersById.get(homework.chapterId) : null;
       const stage = chapter?.stages?.find((item) => item.id === homework.stageId);
-      return {
+      const item = {
         ...homework,
         text,
         chapter,
@@ -299,15 +303,27 @@ export function initDashboard(profile) {
         stageLabel: stage?.label || "",
         ...window
       };
-    }).filter(Boolean);
-    items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || String(a.text).localeCompare(b.text, "id"));
-    const ownedItems = items.filter((item) => item.createdByUid === currentUserUid);
-    const otherItemsCount = items.length - ownedItems.length;
-    homeworkSectionElement.hidden = items.length === 0;
-    homeworkInfoElement.hidden = otherItemsCount === 0;
-    homeworkInfoElement.textContent = otherItemsCount
-      ? `Info: Ada ${otherItemsCount} pengingat PR aktif hari ini dari guru pengampu terkait.`
-      : "";
+      if (item.createdByUid === currentUserUid) {
+        if (window.nextTransition && (!nextTransition || window.nextTransition < nextTransition)) nextTransition = window.nextTransition;
+        if (window.active) ownedItems.push(item);
+        return;
+      }
+
+      const [year, month, day] = homework.dueDate.split("-").map(Number);
+      const dueDayStart = new Date(year, month - 1, day);
+      const nextDayStart = new Date(year, month - 1, day + 1);
+      if (now < dueDayStart) {
+        if (!nextTransition || dueDayStart < nextTransition) nextTransition = dueDayStart;
+      } else if (now < nextDayStart) {
+        todayItems.push(item);
+        if (!nextTransition || nextDayStart < nextTransition) nextTransition = nextDayStart;
+      }
+    });
+    const sortByDate = (a, b) => a.dueDate.localeCompare(b.dueDate) || String(a.text).localeCompare(b.text, "id");
+    ownedItems.sort(sortByDate);
+    todayItems.sort(sortByDate);
+    homeworkSectionElement.hidden = ownedItems.length === 0;
+    homeworkTodaySectionElement.hidden = todayItems.length === 0;
     homeworkListElement.innerHTML = ownedItems.map((item) => {
       const className = homeworkClassNames.get(item.classId) || item.classId || "-";
       const subjectName = homeworkSubjectNames.get(item.subjectId) || item.subjectId || "-";
@@ -319,6 +335,23 @@ export function initDashboard(profile) {
           <div class="dashboard-homework-actions"><a href="#penilaian" class="dashboard-homework-open" data-page-link="penilaian" data-homework-open data-class-id="${escapeHtml(item.classId)}" data-subject-id="${escapeHtml(item.subjectId)}" data-chapter-id="${escapeHtml(item.chapterId || "")}">Buka Nilai</a>
             <button type="button" data-homework-complete data-homework-id="${escapeHtml(item.id)}">✓ Selesai / Sudah Disetorkan</button>
           </div>
+        </div>
+      </article>`;
+    }).join("");
+    homeworkTodayListElement.innerHTML = todayItems.map((item) => {
+      const className = homeworkClassNames.get(item.classId) || item.classId || "-";
+      const subjectName = homeworkSubjectNames.get(item.subjectId) || item.subjectId || "-";
+      const teacherName = String(item.createdByName ?? "").trim() || "Guru pengampu";
+      const chapterInfo = `${item.chapterLabel}${item.stageLabel ? ` · ${item.stageLabel}` : ""}`;
+      return `<article class="dashboard-homework-today-item">
+        <div class="dashboard-homework-today-summary"><strong>Kelas ${escapeHtml(className)} · ${escapeHtml(subjectName)} — ${escapeHtml(teacherName)}</strong>
+          <details class="dashboard-homework-today-details">
+            <summary><span class="dashboard-homework-more">Selengkapnya</span><span class="dashboard-homework-less">Tutup</span></summary>
+            <div class="dashboard-homework-today-detail-panel">
+              <p>${escapeHtml(item.text)}</p>
+              <small>${escapeHtml(chapterInfo)} · Disetorkan: ${escapeHtml(item.dateLabel)}</small>
+            </div>
+          </details>
         </div>
       </article>`;
     }).join("");

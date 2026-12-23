@@ -483,6 +483,23 @@ button { cursor: pointer; }
 .dashboard-homework-section .dashboard-section-heading h2 { color: #624b17; }
 .dashboard-homework-list { display: grid; gap: 9px; }
 .dashboard-homework-card { background: #fff; border: 1px solid #eedcae; border-radius: 7px; padding: 12px 14px; }
+.dashboard-homework-today-section { background: #f2f7fb; border: 1px solid #d7e5f1; border-left: 5px solid #6b93b5; border-radius: 10px; margin-top: 18px; padding: 15px; }
+.dashboard-homework-today-section[hidden] { display: none; }
+.dashboard-homework-today-section .dashboard-section-heading { margin-bottom: 10px; }
+.dashboard-homework-today-section .dashboard-section-heading h2 { color: #244765; }
+.dashboard-homework-today-list { display: grid; gap: 8px; }
+.dashboard-homework-today-item { background: #fff; border: 1px solid #dce7f0; border-radius: 7px; padding: 11px 13px; }
+.dashboard-homework-today-summary { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; }
+.dashboard-homework-today-summary > strong { color: #354b60; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.dashboard-homework-today-details { flex: 0 0 auto; }
+.dashboard-homework-today-details summary { color: #315d7c; cursor: pointer; font-size: 12px; font-weight: 700; list-style: none; text-decoration: underline; text-underline-offset: 2px; }
+.dashboard-homework-today-details summary::-webkit-details-marker { display: none; }
+.dashboard-homework-today-details[open] summary { color: #536779; }
+.dashboard-homework-less, .dashboard-homework-today-details[open] .dashboard-homework-more { display: none; }
+.dashboard-homework-today-details[open] .dashboard-homework-less { display: inline; }
+.dashboard-homework-today-detail-panel { border-top: 1px solid #e2eaf1; margin-top: 9px; padding: 9px 2px 1px; }
+.dashboard-homework-today-detail-panel p { color: var(--ink); font-size: 13px; line-height: 1.5; margin: 0 0 5px; overflow-wrap: anywhere; }
+.dashboard-homework-today-detail-panel small { color: #738096; font-size: 11px; line-height: 1.5; }
 .dashboard-homework-meta { color: #6a5a32; font-size: 11px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
 .dashboard-homework-meta strong { color: #463812; }
 .dashboard-homework-task { color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1.45; margin: 7px 0 10px; overflow-wrap: anywhere; }
