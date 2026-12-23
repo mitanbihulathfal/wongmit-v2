@@ -257,8 +257,11 @@ button { cursor: pointer; }
 .guru-import-progress progress { accent-color: var(--blue); height: 8px; width: 100%; }
 .guru-import-report { background: #eef4fb; border-left: 3px solid var(--blue); border-radius: 4px; color: #52647a; font-size: 11px; line-height: 1.6; padding: 9px 11px; }
 .master-dialog-footer { border-top: 1px solid #dce4ed; display: flex; gap: 10px; justify-content: flex-end; padding: 15px 22px 20px; }
-.digital-library-toolbar { align-items: end; }
-.digital-library-toolbar .master-filter { flex: 0 1 155px; }
+.digital-library-toolbar { align-items: end; gap: 12px; }
+.digital-library-toolbar .master-search { min-width: 0; width: 100%; }
+.digital-library-toolbar .master-filter { flex: 0 1 150px; min-width: 0; width: 100%; }
+.digital-library-toolbar .master-filter select { min-width: 0; width: 100%; }
+.digital-library-toolbar .digital-library-category-filter { flex-basis: 230px; }
 .digital-book-grid { display: grid; gap: 15px; grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
 .digital-book-card { background: #fff; border: 1px solid #dce4ed; border-bottom: 3px solid var(--gold); border-radius: 9px; display: grid; grid-template-columns: 90px minmax(0, 1fr); min-width: 0; overflow: hidden; }
 .digital-book-cover { align-items: center; background: #eef3f8; color: var(--blue); display: flex; justify-content: center; min-height: 150px; overflow: hidden; }
@@ -643,6 +646,7 @@ button { cursor: pointer; }
   .dashboard-homework-form-actions { flex-wrap: wrap; }
   .digital-book-form-grid { grid-template-columns: minmax(0, 1fr); }
   .digital-book-form-wide, .digital-book-form-status { grid-column: 1; }
+  .digital-library-toolbar .master-search, .digital-library-toolbar .master-filter { flex: 1 1 100%; max-width: none; min-width: 0; }
 }
 
 @media (min-width: 1120px) {

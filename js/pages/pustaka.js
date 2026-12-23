@@ -80,7 +80,7 @@ export function renderPustaka(profile) {
       </div>
       <div class="master-toolbar digital-library-toolbar">
         <label class="master-search"><span class="sr-only">Cari buku digital</span><input id="digitalBookSearch" type="search" placeholder="Cari judul, mapel, atau kategori..." autocomplete="off"></label>
-        <label class="master-filter"><span>Kategori</span><select id="digitalBookCategoryFilter"><option value="">Semua kategori</option>${categoryOptions}</select></label>
+        <label class="master-filter digital-library-category-filter"><span>Kategori</span><select id="digitalBookCategoryFilter"><option value="">Semua kategori</option>${categoryOptions}</select></label>
         <label class="master-filter"><span>Kelas</span><select id="digitalBookGradeFilter"><option value="">Semua kelas</option>${gradeOptions}</select></label>
         <label class="master-filter"><span>Jenis</span><select id="digitalBookTypeFilter"><option value="">Semua jenis</option>${typeOptions}</select></label>
         <span id="digitalBookCount" class="master-count">Memuat buku...</span>
