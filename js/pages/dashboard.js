@@ -121,6 +121,7 @@ export function renderDashboard(profile) {
           <label><span>Kelas</span><select id="dashboardHomeworkClass" required></select></label>
           <label><span>Mapel</span><select id="dashboardHomeworkSubject" required></select></label>
           <label><span>Terkait Bab (opsional)</span><select id="dashboardHomeworkChapter"><option value="">Umum / Tanpa Bab</option></select></label>
+          <label id="dashboardHomeworkStageField" hidden><span>Pertemuan / Tahapan (opsional)</span><select id="dashboardHomeworkStage" disabled><option value="">Semua pertemuan di bab ini</option></select></label>
           <label class="dashboard-homework-form-wide"><span>Isi PR / Tugas Rumah</span><input id="dashboardHomeworkText" type="text" maxlength="500" required placeholder="Tuliskan tugas rumah..."></label>
           <label><span>Tanggal Penyetoran / Dibahas</span><input id="dashboardHomeworkDueDate" type="date" required></label>
           <div class="dashboard-homework-form-actions"><button type="button" class="master-secondary-button" data-homework-close>Batal</button><button type="submit" class="assessment-primary-button">Simpan PR</button></div>
@@ -154,6 +155,8 @@ export function initDashboard(profile) {
   const homeworkClassSelect = document.querySelector("#dashboardHomeworkClass");
   const homeworkSubjectSelect = document.querySelector("#dashboardHomeworkSubject");
   const homeworkChapterSelect = document.querySelector("#dashboardHomeworkChapter");
+  const homeworkStageField = document.querySelector("#dashboardHomeworkStageField");
+  const homeworkStageSelect = document.querySelector("#dashboardHomeworkStage");
   const homeworkTextInput = document.querySelector("#dashboardHomeworkText");
   const homeworkDueDateInput = document.querySelector("#dashboardHomeworkDueDate");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
@@ -242,6 +245,20 @@ export function initDashboard(profile) {
       .sort((a, b) => String(a.order).localeCompare(String(b.order), "id", { numeric: true }));
     homeworkChapterSelect.innerHTML = `<option value="">Umum / Tanpa Bab</option>${chapters.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === selectedChapterId ? " selected" : ""}>${escapeHtml(item.order)}. ${escapeHtml(item.title)}</option>`).join("")}`;
     if (!chapters.some((item) => item.id === selectedChapterId)) homeworkChapterSelect.value = "";
+    populateHomeworkStageSelect();
+  }
+
+  function populateHomeworkStageSelect() {
+    const chapter = homeworkChaptersById.get(homeworkChapterSelect.value);
+    const stages = Array.isArray(chapter?.stages) ? chapter.stages : [];
+    homeworkStageSelect.innerHTML = `<option value="">Semua pertemuan di bab ini</option>${stages.map((stage, index) => {
+      const stageId = String(stage.id ?? "");
+      const label = String(stage.label ?? "").trim() || `Pertemuan ${index + 1}`;
+      return stageId ? `<option value="${escapeHtml(stageId)}">${escapeHtml(label)}</option>` : "";
+    }).join("")}`;
+    homeworkStageSelect.value = "";
+    homeworkStageSelect.disabled = !chapter;
+    homeworkStageField.hidden = !chapter;
   }
 
   function populateHomeworkSubjectSelect(classId, selectedSubjectId = homeworkSubjectSelect.value) {
@@ -392,6 +409,7 @@ export function initDashboard(profile) {
 
   homeworkClassSelect.addEventListener("change", () => populateHomeworkSubjectSelect(homeworkClassSelect.value, ""));
   homeworkSubjectSelect.addEventListener("change", () => populateHomeworkChapterSelect(""));
+  homeworkChapterSelect.addEventListener("change", () => populateHomeworkStageSelect());
   homeworkForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = homeworkTextInput.value.trim();
@@ -408,7 +426,7 @@ export function initDashboard(profile) {
       classId: homeworkClassSelect.value,
       subjectId: homeworkSubjectSelect.value,
       chapterId: homeworkChapterSelect.value || "",
-      stageId: "",
+      stageId: homeworkChapterSelect.value ? homeworkStageSelect.value || "" : "",
       text,
       dueDate,
       done: false,
