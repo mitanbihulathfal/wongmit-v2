@@ -165,6 +165,11 @@ service cloud.firestore {
         || (activeUser() && resource.data.get('createdByUid', '') == request.auth.uid);
     }
 
+    match /digitalBooks/{bookId} {
+      allow read: if activeUser();
+      allow create, update, delete: if isAdmin() || isHeadmaster();
+    }
+
     match /activityLogs/{logId} {
       allow read, write: if isAdmin();
     }

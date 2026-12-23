@@ -257,6 +257,25 @@ button { cursor: pointer; }
 .guru-import-progress progress { accent-color: var(--blue); height: 8px; width: 100%; }
 .guru-import-report { background: #eef4fb; border-left: 3px solid var(--blue); border-radius: 4px; color: #52647a; font-size: 11px; line-height: 1.6; padding: 9px 11px; }
 .master-dialog-footer { border-top: 1px solid #dce4ed; display: flex; gap: 10px; justify-content: flex-end; padding: 15px 22px 20px; }
+.digital-library-toolbar { align-items: end; }
+.digital-library-toolbar .master-filter { flex: 0 1 155px; }
+.digital-book-grid { display: grid; gap: 15px; grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
+.digital-book-card { background: #fff; border: 1px solid #dce4ed; border-bottom: 3px solid var(--gold); border-radius: 9px; display: grid; grid-template-columns: 90px minmax(0, 1fr); min-width: 0; overflow: hidden; }
+.digital-book-cover { align-items: center; background: #eef3f8; color: var(--blue); display: flex; justify-content: center; min-height: 150px; overflow: hidden; }
+.digital-book-cover img { height: 100%; min-height: 150px; object-fit: cover; width: 100%; }
+.digital-book-cover svg { height: 32px; width: 32px; }
+.digital-book-content { display: flex; flex-direction: column; min-width: 0; padding: 13px; }
+.digital-book-category { color: #64748b; font-size: 10px; font-weight: 800; line-height: 1.4; text-transform: uppercase; }
+.digital-book-content h2 { color: var(--navy); font-family: "Manrope", sans-serif; font-size: 15px; line-height: 1.4; margin: 6px 0; overflow-wrap: anywhere; }
+.digital-book-meta, .digital-book-type { color: #738096; font-size: 11px; line-height: 1.5; margin: 0; }
+.digital-book-type { color: #4a5d75; font-weight: 700; margin-top: 3px; }
+.digital-book-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 12px; }
+.digital-book-actions a, .digital-book-actions button { min-height: 36px; padding: 7px 10px; text-decoration: none; }
+.digital-book-delete { color: #9a4b45; }
+.digital-book-empty { grid-column: 1 / -1; }
+.digital-book-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.digital-book-form-wide, .digital-book-form-status { grid-column: 1 / -1; }
+.digital-book-form-status { color: #9a4b45; font-size: 12px; margin: 0; min-height: 18px; }
 
 .settings-menu-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); margin-top: 26px; }
 .settings-menu-card { align-items: center; background: #fff; border: 1px solid #dce4ed; border-bottom: 3px solid var(--gold); border-radius: 9px; color: var(--ink); cursor: pointer; display: flex; gap: 14px; min-height: 112px; padding: 18px; text-align: left; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; width: 100%; }
@@ -584,6 +603,7 @@ button { cursor: pointer; }
   .dashboard-start-button { width: 150px; }
   .dashboard-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dashboard-homework-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .digital-book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-attendance-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rekap-header-row { align-items: flex-end; flex-direction: row; justify-content: space-between; }
   .rekap-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -621,6 +641,8 @@ button { cursor: pointer; }
   .dashboard-homework-form { grid-template-columns: minmax(0, 1fr); }
   .dashboard-homework-form-wide, .dashboard-homework-form-actions, .dashboard-homework-form-status:not(:empty) { grid-column: 1; }
   .dashboard-homework-form-actions { flex-wrap: wrap; }
+  .digital-book-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .digital-book-form-wide, .digital-book-form-status { grid-column: 1; }
 }
 
 @media (min-width: 1120px) {
@@ -629,6 +651,7 @@ button { cursor: pointer; }
   .app-main .topbar { padding-left: 42px; padding-right: 42px; }
   .page-content { padding-left: 42px; padding-right: 42px; }
   .quick-links { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .digital-book-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .quick-link:nth-child(n + 3) { border-top: 0; }
   .quick-link:nth-child(4n + 2), .quick-link:nth-child(4n + 3), .quick-link:nth-child(4n + 4) { border-left: 1px solid #dce4dc; padding-left: 20px; }
   .quick-link:nth-child(4n + 1) { border-left: 0; padding-left: 0; }
