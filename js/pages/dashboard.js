@@ -67,6 +67,8 @@ function roleLabels(profile) {
 }
 
 export function renderDashboard(profile) {
+  const isAdmin = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])]
+    .some((role) => String(role ?? "").trim().toLowerCase() === "admin");
   const displayName = escapeHtml(profile.displayName || "Guru");
   const roles = roleLabels(profile).map((role) => `<span class="dashboard-role-badge">${escapeHtml(role)}</span>`).join("");
   return `
@@ -99,6 +101,7 @@ export function renderDashboard(profile) {
       <section id="dashboardHomeworkSection" class="dashboard-homework-section" aria-labelledby="dashboardHomeworkTitle" hidden>
         <div class="dashboard-section-heading"><div><h2 id="dashboardHomeworkTitle">Pengingat PR</h2><p>PR yang perlu diingatkan menjelang waktu penyetoran.</p></div></div>
         <div id="dashboardHomeworkList" class="dashboard-homework-list"></div>
+        <p id="dashboardHomeworkInfo" class="dashboard-homework-info" hidden></p>
       </section>
       <p id="dashboardHomeworkStatus" class="dashboard-homework-status" role="status" aria-live="polite" hidden></p>
 
@@ -109,11 +112,11 @@ export function renderDashboard(profile) {
       <p id="dashboardStatus" class="master-status" role="status" aria-live="polite"></p>
 
       <h2 class="dashboard-section-title">Akses cepat</h2>
-      <div class="quick-links">
+      <div class="quick-links${isAdmin ? "" : " quick-links--three"}">
         <a class="quick-link" href="#absensi" data-page-link="absensi"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span><span class="quick-link-text"><strong>Absensi</strong><small>Catat kehadiran kelas</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
         <a class="quick-link" href="#" data-homework-shortcut><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></span><span class="quick-link-text"><strong>Buat PR</strong><small>Catat tugas &amp; pengingat PR</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
         <a class="quick-link" href="#rekap" data-page-link="rekap"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><span class="quick-link-text"><strong>Rekap</strong><small>Lihat ringkasan kehadiran</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
-        <a class="quick-link" href="#pengaturan" data-page-link="pengaturan"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 0 0-1.77.66l-.05.07h-3.2l-.04-.07a1.7 1.7 0 0 0-1.78-.66l-.08.02-1.6-2.77.06-.06A1.7 1.7 0 0 0 10 15l-.07-.04v-3.2L10 11.7a1.7 1.7 0 0 0-.34-1.88L9.6 9.76l1.6-2.77.08.02a1.7 1.7 0 0 0 1.77-.66l.05-.07h3.2l.04.07a1.7 1.7 0 0 0 1.78.66l.08-.02 1.6 2.77-.06.06A1.7 1.7 0 0 0 19.4 11l.07.04v3.2Z"/></svg></span><span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
+        ${isAdmin ? '<a class="quick-link" href="#pengaturan" data-page-link="pengaturan"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 0 0-1.77.66l-.05.07h-3.2l-.04-.07a1.7 1.7 0 0 0-1.78-.66l-.08.02-1.6-2.77.06-.06A1.7 1.7 0 0 0 10 15l-.07-.04v-3.2L10 11.7a1.7 1.7 0 0 0-.34-1.88L9.6 9.76l1.6-2.77.08.02a1.7 1.7 0 0 0 1.77-.66l.05-.07h3.2l.04.07a1.7 1.7 0 0 0 1.78.66l.08-.02 1.6 2.77-.06.06A1.7 1.7 0 0 0 19.4 11l.07.04v3.2Z"/></svg></span><span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>' : ""}
       </div>
       <section id="dashboardHomeworkFormPanel" class="dashboard-homework-editor" aria-labelledby="dashboardHomeworkFormTitle" hidden>
         <div class="dashboard-homework-editor-heading"><div><h2 id="dashboardHomeworkFormTitle">Buat PR</h2><p>Catat tugas rumah untuk kelas dan mapel yang dipilih.</p></div><button type="button" class="dashboard-homework-close" data-homework-close aria-label="Tutup form PR">×</button></div>
@@ -149,6 +152,7 @@ export function initDashboard(profile) {
   const homeworkSectionElement = document.querySelector("#dashboardHomeworkSection");
   const homeworkListElement = document.querySelector("#dashboardHomeworkList");
   const homeworkStatusElement = document.querySelector("#dashboardHomeworkStatus");
+  const homeworkInfoElement = document.querySelector("#dashboardHomeworkInfo");
   const homeworkFormPanel = document.querySelector("#dashboardHomeworkFormPanel");
   const homeworkForm = document.querySelector("#dashboardHomeworkForm");
   const homeworkFormStatus = document.querySelector("#dashboardHomeworkFormStatus");
@@ -161,6 +165,7 @@ export function initDashboard(profile) {
   const homeworkDueDateInput = document.querySelector("#dashboardHomeworkDueDate");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
   const homeworkShortcut = document.querySelector("[data-homework-shortcut]");
+  const currentUserUid = profile.uid || profile.id || "";
   let homeworkChaptersById = new Map();
   let homeworkRecords = [];
   let homeworkClassNames = new Map();
@@ -296,8 +301,14 @@ export function initDashboard(profile) {
       };
     }).filter(Boolean);
     items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || String(a.text).localeCompare(b.text, "id"));
+    const ownedItems = items.filter((item) => item.createdByUid === currentUserUid);
+    const otherItemsCount = items.length - ownedItems.length;
     homeworkSectionElement.hidden = items.length === 0;
-    homeworkListElement.innerHTML = items.map((item) => {
+    homeworkInfoElement.hidden = otherItemsCount === 0;
+    homeworkInfoElement.textContent = otherItemsCount
+      ? `Info: Ada ${otherItemsCount} pengingat PR aktif hari ini dari guru pengampu terkait.`
+      : "";
+    homeworkListElement.innerHTML = ownedItems.map((item) => {
       const className = homeworkClassNames.get(item.classId) || item.classId || "-";
       const subjectName = homeworkSubjectNames.get(item.subjectId) || item.subjectId || "-";
       const chapterInfo = `${item.chapterLabel}${item.stageLabel ? ` · ${item.stageLabel}` : ""}`;
@@ -385,7 +396,7 @@ export function initDashboard(profile) {
     const completeButton = event.target.closest("[data-homework-complete]");
     if (!completeButton) return;
     const homework = homeworkRecords.find((item) => item.id === completeButton.dataset.homeworkId);
-    if (!homework) {
+    if (!homework || homework.createdByUid !== currentUserUid) {
       homeworkStatusElement.textContent = "Catatan PR tidak ditemukan.";
       homeworkStatusElement.hidden = false;
       return;

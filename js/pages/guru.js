@@ -164,7 +164,7 @@ export function renderGuru(profile) {
 
       <div class="master-table-wrap">
         <table class="master-table">
-          <thead><tr><th data-guru-sort="id">ID</th><th data-guru-sort="name">Nama Guru</th><th data-guru-sort="username">Username</th><th data-guru-sort="roles">Role</th><th data-guru-sort="status">Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
+          <thead><tr><th class="guru-row-number">NO</th><th data-guru-sort="name">Nama Guru</th><th data-guru-sort="username">Username</th><th data-guru-sort="roles">Role</th><th data-guru-sort="status">Status</th>${isAdmin ? "<th>Aksi</th>" : ""}</tr></thead>
           <tbody id="guruTableBody"><tr><td colspan="${isAdmin ? 6 : 5}" class="master-empty">Memuat data guru...</td></tr></tbody>
         </table>
       </div>
@@ -475,13 +475,13 @@ export function initGuru(profile) {
       return;
     }
 
-    tableBody.innerHTML = filtered.map((teacher) => {
+    tableBody.innerHTML = filtered.map((teacher, index) => {
       const account = accountForTeacher(accountsByTeacher, profile, teacher.id);
       const username = account?.username || teacher.username || teacher.legacy.username || "-";
       const roles = account?.roles?.length ? account.roles : teacher.roles;
       const role = roles.length ? roles.join(", ") : account?.role || teacher.legacy.role || "-";
       return `<tr>
-        <td data-label="ID">${escapeHtml(teacher.id)}</td>
+        <td class="guru-row-number" data-label="NO">${index + 1}</td>
         <td data-label="Nama Guru"><strong>${escapeHtml(teacher.name)}</strong></td>
         <td data-label="Username">${escapeHtml(username)}</td>
         <td data-label="Role">${escapeHtml(roleLabel(role))}</td>
