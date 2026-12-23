@@ -5,7 +5,8 @@ import {
   doc,
   getDocs,
   serverTimestamp,
-  updateDoc
+  updateDoc,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 
@@ -62,6 +63,55 @@ function validateCoverUrl(value) {
   return url.href;
 }
 
+function validateImportedBook(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Item harus berupa objek JSON.");
+  }
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  const category = typeof value.category === "string" ? value.category.trim() : "";
+  const grade = typeof value.grade === "string" ? value.grade.trim() : "";
+  const subject = value.subject === undefined ? "" : value.subject;
+  const bookType = typeof value.bookType === "string" ? value.bookType.trim() : "";
+  const suppliedId = typeof value.driveFileId === "string" ? value.driveFileId.trim() : "";
+  const suppliedUrl = value.driveUrl === undefined ? "" : value.driveUrl;
+  if (!title) throw new Error("Judul buku wajib diisi.");
+  if (!CATEGORIES.includes(category)) throw new Error("Kategori tidak valid.");
+  if (!GRADES.includes(grade)) throw new Error("Kelas tidak valid.");
+  if (!BOOK_TYPES.includes(bookType)) throw new Error("Jenis buku tidak valid.");
+  if (typeof subject !== "string") throw new Error("Mapel harus berupa teks.");
+  if (value.driveFileId !== undefined && typeof value.driveFileId !== "string") {
+    throw new Error("driveFileId harus berupa teks.");
+  }
+  if (typeof suppliedUrl !== "string") throw new Error("driveUrl harus berupa teks.");
+
+  let drive;
+  if (suppliedUrl.trim()) {
+    drive = extractDriveFileId(suppliedUrl.trim());
+    if (suppliedId && suppliedId !== drive.driveFileId) {
+      throw new Error("driveFileId tidak sesuai dengan driveUrl.");
+    }
+  } else if (/^[A-Za-z0-9_-]+$/.test(suppliedId)) {
+    drive = {
+      driveFileId: suppliedId,
+      driveUrl: `https://drive.google.com/file/d/${suppliedId}/view`
+    };
+  } else {
+    throw new Error("Isi driveUrl Google Drive atau driveFileId yang valid.");
+  }
+
+  const coverUrl = value.coverUrl === undefined ? "" : value.coverUrl;
+  if (typeof coverUrl !== "string") throw new Error("coverUrl harus berupa teks.");
+  return {
+    title,
+    category,
+    grade,
+    subject: subject.trim(),
+    bookType,
+    ...drive,
+    coverUrl: validateCoverUrl(coverUrl.trim())
+  };
+}
+
 function bookIcon() {
   return '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13"/><path d="M3 18a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v2H3z"/></svg>';
 }
@@ -76,7 +126,7 @@ export function renderPustaka(profile) {
     <section class="master-page digital-library-page" aria-labelledby="digitalLibraryTitle">
       <div class="master-page-header">
         <div><p class="page-eyebrow">AKADEMIK &amp; KEGIATAN</p><h1 id="digitalLibraryTitle" class="page-title">Pustaka Digital</h1><p class="page-description">Temukan dan buka buku digital pembelajaran dari Google Drive.</p></div>
-        ${canManage ? '<div class="master-action-group"><button class="master-primary-button" type="button" data-digital-book-action="add">＋ Tambah Buku</button></div>' : ""}
+        ${canManage ? '<div class="master-action-group"><button class="master-primary-button" type="button" data-digital-book-action="add">＋ Tambah Buku</button><button class="master-secondary-button" type="button" data-digital-book-action="open-import">Impor Massal</button></div>' : ""}
       </div>
       <div class="master-toolbar digital-library-toolbar">
         <label class="master-search"><span class="sr-only">Cari buku digital</span><input id="digitalBookSearch" type="search" placeholder="Cari judul, mapel, atau kategori..." autocomplete="off"></label>
@@ -104,6 +154,18 @@ export function renderPustaka(profile) {
         </div>
         <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-digital-book-action="close">Batal</button><button id="digitalBookSubmit" class="master-primary-button" type="submit">Simpan Buku</button></div>
       </form>
+    </dialog>
+    <dialog id="digitalBookImportDialog" class="master-dialog master-dialog-wide">
+      <div class="master-dialog-form">
+        <div class="master-dialog-header"><div><p class="page-eyebrow">PUSTAKA DIGITAL</p><h2>Impor Buku Massal</h2></div><button class="master-icon-button" type="button" data-digital-book-action="close-import" aria-label="Tutup">×</button></div>
+        <div class="master-dialog-body digital-book-import-body">
+          <p class="master-form-note">Tempel array JSON atau pilih file .json. Setiap item memerlukan <code>title</code>, <code>category</code>, <code>grade</code>, dan <code>bookType</code>. Isi <code>driveUrl</code> (format drive.google.com/file/d/...) atau <code>driveFileId</code>; <code>subject</code> dan <code>coverUrl</code> opsional. Buku dengan ID Drive yang sudah ada akan dilewati.</p>
+          <label class="master-field"><span>Data buku (array JSON)</span><textarea id="digitalBookImportJson" rows="12" spellcheck="false" placeholder='[{"title":"Buku Siswa","category":"PAI & B. Arab (Kemenag)","grade":"1","subject":"PAI","bookType":"Buku Siswa","driveUrl":"https://drive.google.com/file/d/FILE_ID/view"}]'></textarea></label>
+          <label class="master-field"><span>Atau unggah file JSON</span><input id="digitalBookImportFile" type="file" accept=".json"></label>
+          <p id="digitalBookImportSummary" class="digital-book-import-summary" role="status" aria-live="polite"></p>
+        </div>
+        <div class="master-dialog-footer"><button class="master-secondary-button" type="button" data-digital-book-action="close-import">Tutup</button><button id="digitalBookImportButton" class="master-primary-button" type="button">Pratinjau &amp; Impor</button></div>
+      </div>
     </dialog>` : ""}`;
 }
 
@@ -119,6 +181,11 @@ export function initPustaka(profile) {
   const dialog = canManage ? document.querySelector("#digitalBookDialog") : null;
   const form = canManage ? document.querySelector("#digitalBookForm") : null;
   const formStatus = canManage ? document.querySelector("#digitalBookFormStatus") : null;
+  const importDialog = canManage ? document.querySelector("#digitalBookImportDialog") : null;
+  const importJsonInput = canManage ? document.querySelector("#digitalBookImportJson") : null;
+  const importFileInput = canManage ? document.querySelector("#digitalBookImportFile") : null;
+  const importSummary = canManage ? document.querySelector("#digitalBookImportSummary") : null;
+  const importButton = canManage ? document.querySelector("#digitalBookImportButton") : null;
   let books = [];
 
   function setStatus(message, isError = false) {
@@ -191,10 +258,12 @@ export function initPustaka(profile) {
       });
       renderBooks();
       setStatus("");
+      return true;
     } catch (error) {
       grid.innerHTML = '<div class="master-empty digital-book-empty">Pustaka digital gagal dimuat. Periksa koneksi dan akses Firestore.</div>';
       setStatus("Buku digital gagal dimuat. Periksa koneksi dan akses Firestore.", true);
       console.error(error);
+      return false;
     }
   }
 
@@ -290,17 +359,142 @@ export function initPustaka(profile) {
     }
   }
 
+  async function importBooks() {
+    const rawJson = importJsonInput.value.trim();
+    if (!rawJson) {
+      importSummary.textContent = "Tempel data JSON atau unggah file .json terlebih dahulu.";
+      return;
+    }
+
+    let rows;
+    try {
+      rows = JSON.parse(rawJson);
+    } catch (error) {
+      importSummary.textContent = `JSON tidak valid: ${error.message}`;
+      return;
+    }
+    if (!Array.isArray(rows)) {
+      importSummary.textContent = "Format JSON harus berupa array buku.";
+      return;
+    }
+
+    importButton.disabled = true;
+    importButton.textContent = "Memeriksa...";
+    importSummary.textContent = "Memeriksa data dan duplikat...";
+    let added = 0;
+    let failed = 0;
+    let writeError = null;
+    let duplicateCount = 0;
+    let invalidCount = 0;
+    const invalidExamples = [];
+    try {
+      const currentBooks = await getDocs(collection(db, "digitalBooks"));
+      const knownFileIds = new Set();
+      currentBooks.docs.forEach((snapshot) => {
+        const data = snapshot.data();
+        if (typeof data.driveFileId === "string" && data.driveFileId.trim()) {
+          knownFileIds.add(data.driveFileId.trim());
+        }
+        try {
+          knownFileIds.add(extractDriveFileId(String(data.driveUrl ?? "")).driveFileId);
+        } catch {
+          // Legacy or invalid URLs do not provide a Drive ID for duplicate matching.
+        }
+      });
+
+      const validBooks = [];
+      rows.forEach((row, index) => {
+        try {
+          const book = validateImportedBook(row);
+          if (knownFileIds.has(book.driveFileId)) {
+            duplicateCount += 1;
+            return;
+          }
+          knownFileIds.add(book.driveFileId);
+          validBooks.push(book);
+        } catch (error) {
+          invalidCount += 1;
+          if (invalidExamples.length < 4) invalidExamples.push(`Item ${index + 1}: ${error.message}`);
+        }
+      });
+
+      const batchSize = 450;
+      for (let offset = 0; offset < validBooks.length; offset += batchSize) {
+        const chunk = validBooks.slice(offset, offset + batchSize);
+        const batch = writeBatch(db);
+        chunk.forEach((book) => {
+          batch.set(doc(collection(db, "digitalBooks")), {
+            ...book,
+            createdByUid: profile.uid || profile.id || "",
+            createdByName: profile.displayName || profile.name || "Pengguna",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+        });
+        try {
+          await batch.commit();
+          added += chunk.length;
+        } catch (error) {
+          failed = validBooks.length - offset;
+          writeError = error;
+          console.error(error);
+          break;
+        }
+      }
+
+      const refreshFailed = !(await loadBooks());
+      const skipped = duplicateCount + invalidCount;
+      const details = [
+        `${added} buku berhasil ditambahkan, ${skipped} dilewati (sudah ada / tidak valid).`,
+        failed ? `${failed} buku gagal disimpan karena masalah Firestore.` : "",
+        invalidExamples.length ? invalidExamples.join(" · ") : ""
+      ].filter(Boolean);
+      importSummary.textContent = details.join(" ");
+      if (writeError) setStatus("Impor berhenti karena sebagian data gagal disimpan.", true);
+      else if (!refreshFailed) setStatus(`Impor selesai: ${added} buku ditambahkan, ${skipped} dilewati.`);
+    } catch (error) {
+      importSummary.textContent = error.message || "Impor gagal membaca koleksi buku.";
+      setStatus("Impor buku gagal. Periksa koneksi dan akses Firestore.", true);
+      console.error(error);
+    } finally {
+      importButton.disabled = false;
+      importButton.textContent = "Pratinjau & Impor";
+    }
+  }
+
   searchInput.addEventListener("input", renderBooks);
   categoryFilter.addEventListener("change", renderBooks);
   gradeFilter.addEventListener("change", renderBooks);
   typeFilter.addEventListener("change", renderBooks);
   if (canManage) {
     form.addEventListener("submit", saveBook);
+    importButton.addEventListener("click", importBooks);
+    importFileInput.addEventListener("change", async () => {
+      const file = importFileInput.files?.[0];
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith(".json")) {
+        importSummary.textContent = "Pilih file dengan ekstensi .json.";
+        importFileInput.value = "";
+        return;
+      }
+      try {
+        importJsonInput.value = await file.text();
+        importSummary.textContent = `${file.name} siap diproses.`;
+      } catch (error) {
+        importSummary.textContent = error.message || "File JSON gagal dibaca.";
+        console.error(error);
+      }
+    });
     document.querySelectorAll("[data-digital-book-action]").forEach((button) => {
       button.addEventListener("click", () => {
         const action = button.dataset.digitalBookAction;
         if (action === "add") openEditor();
         if (action === "close") dialog.close();
+        if (action === "open-import") {
+          importSummary.textContent = "";
+          importDialog.showModal();
+        }
+        if (action === "close-import") importDialog.close();
         if (action === "edit") openEditor(books.find((book) => book.id === button.dataset.bookId));
         if (action === "delete") removeBook(button.dataset.bookId);
       });
@@ -314,6 +508,9 @@ export function initPustaka(profile) {
     });
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) dialog.close();
+    });
+    importDialog.addEventListener("click", (event) => {
+      if (event.target === importDialog) importDialog.close();
     });
   }
   loadBooks();
