@@ -376,33 +376,13 @@ export function initDashboard(profile) {
     homeworkStatusElement.hidden = true;
     homeworkStatusElement.textContent = "";
     try {
-      let chapterSnapshots = [];
-      let homeworkSnapshots = [];
-      if (hasHeadAccess(profile)) {
-        const [chapterSnapshot, homeworkSnapshot] = await Promise.all([
-          getDocs(collection(db, "assessmentChapters")),
-          getDocs(collection(db, "homeworks"))
-        ]);
-        chapterSnapshots = chapterSnapshot.docs;
-        homeworkSnapshots = homeworkSnapshot.docs;
-      } else {
-        const teacherId = profile.teacherId || profile.uid || "";
-        const assignedPairs = new Map(assignments
-          .filter((item) => item.teacherId === teacherId && item.classId && item.subjectId)
-          .map((item) => [`${item.classId}|${item.subjectId}`, { classId: item.classId, subjectId: item.subjectId }]));
-        const results = await Promise.all([...assignedPairs.values()].map(async (pair) => {
-          const [chapterSnapshot, homeworkSnapshot] = await Promise.all([
-            getDocs(query(collection(db, "assessmentChapters"), where("classId", "==", pair.classId), where("subjectId", "==", pair.subjectId))),
-            getDocs(query(collection(db, "homeworks"), where("classId", "==", pair.classId), where("subjectId", "==", pair.subjectId)))
-          ]);
-          return { chapters: chapterSnapshot.docs, homeworks: homeworkSnapshot.docs };
-        }));
-        chapterSnapshots = results.flatMap((result) => result.chapters);
-        homeworkSnapshots = results.flatMap((result) => result.homeworks);
-      }
-      const chapters = chapterSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+      const [chapterSnapshot, homeworkSnapshot] = await Promise.all([
+        getDocs(collection(db, "assessmentChapters")),
+        getDocs(collection(db, "homeworks"))
+      ]);
+      const chapters = chapterSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
       homeworkChaptersById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
-      homeworkRecords = homeworkSnapshots.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+      homeworkRecords = homeworkSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
       homeworkDataReady = true;
       populateHomeworkClassSelect();
       homeworkFormStatus.textContent = "";

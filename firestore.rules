@@ -1,182 +1,182 @@
-rules_version = '2';
+  rules_version = '2';
 
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
-    }
+  service cloud.firestore {
+    match /databases/{database}/documents {
+      function signedIn() {
+        return request.auth != null;
+      }
 
-    function userProfile() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
+      function userProfile() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid));
+      }
 
-    function activeUser() {
-      return signedIn()
-        && userProfile().data.isActive == true;
-    }
+      function activeUser() {
+        return signedIn()
+          && userProfile().data.isActive == true;
+      }
 
-    function hasRole(roles) {
-      return activeUser()
-        && userProfile().data.role in roles;
-    }
+      function hasRole(roles) {
+        return activeUser()
+          && userProfile().data.role in roles;
+      }
 
-    function isAdmin() {
-      return hasRole(['admin', 'Admin']);
-    }
+      function isAdmin() {
+        return hasRole(['admin', 'Admin']);
+      }
 
-    function isHeadmaster() {
-      return activeUser()
-        && (userProfile().data.get('role', '') in ['kepsek', 'Kepsek', 'kepala sekolah', 'Kepala Sekolah', 'kepala_sekolah', 'Kepala_Sekolah']
-          || (userProfile().data.get('roles', []) is list
-            && userProfile().data.get('roles', []).hasAny(['kepsek', 'Kepsek', 'kepala sekolah', 'Kepala Sekolah', 'kepala_sekolah', 'Kepala_Sekolah'])));
-    }
+      function isHeadmaster() {
+        return activeUser()
+          && (userProfile().data.get('role', '') in ['kepsek', 'Kepsek', 'kepala sekolah', 'Kepala Sekolah', 'kepala_sekolah', 'Kepala_Sekolah']
+            || (userProfile().data.get('roles', []) is list
+              && userProfile().data.get('roles', []).hasAny(['kepsek', 'Kepsek', 'kepala sekolah', 'Kepala Sekolah', 'kepala_sekolah', 'Kepala_Sekolah'])));
+      }
 
-    function isGuru() {
-      return hasRole([
-        'guru',
-        'Guru',
-        'Guru Mapel',
-        'Wali Kelas',
-        'Kepala Sekolah',
-        'Guru Ekskul',
-        'GuruEkskul',
-        'guru ekskul',
-        'guru_ekskul',
-        'Guru_Ekskul',
-        'GURU EKSKUL',
-        'GURU_EKSKUL',
-        'guru-ekskul',
-        'Guru-Ekskul',
-        'GURU-EKSKUL'
-      ]);
-    }
+      function isGuru() {
+        return hasRole([
+          'guru',
+          'Guru',
+          'Guru Mapel',
+          'Wali Kelas',
+          'Kepala Sekolah',
+          'Guru Ekskul',
+          'GuruEkskul',
+          'guru ekskul',
+          'guru_ekskul',
+          'Guru_Ekskul',
+          'GURU EKSKUL',
+          'GURU_EKSKUL',
+          'guru-ekskul',
+          'Guru-Ekskul',
+          'GURU-EKSKUL'
+        ]);
+      }
 
-    function canRecordAttendance() {
-      return isAdmin() || isGuru();
-    }
+      function canRecordAttendance() {
+        return isAdmin() || isGuru();
+      }
 
-    function canManageExtracurricular(extracurricularId) {
-      return isAdmin()
-        || isHeadmaster()
-        || (isGuru()
-          && exists(/databases/$(database)/documents/extracurriculars/$(extracurricularId))
-          && (get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.get('coachUid', '') == request.auth.uid
-            || (get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.get('coachUids', []) is list
-              && request.auth.uid in get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.get('coachUids', []))));
-    }
+      function canManageExtracurricular(extracurricularId) {
+        return isAdmin()
+          || isHeadmaster()
+          || (isGuru()
+            && exists(/databases/$(database)/documents/extracurriculars/$(extracurricularId))
+            && (get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.get('coachUid', '') == request.auth.uid
+              || (get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.get('coachUids', []) is list
+                && request.auth.uid in get(/databases/$(database)/documents/extracurriculars/$(extracurricularId)).data.get('coachUids', []))));
+      }
 
-    function canRecordExtracurricularAttendance(extracurricularId) {
-      return canManageExtracurricular(extracurricularId)
-        || (isGuru() && request.resource.data.isSubstitute == true);
-    }
+      function canRecordExtracurricularAttendance(extracurricularId) {
+        return canManageExtracurricular(extracurricularId)
+          || (isGuru() && request.resource.data.isSubstitute == true);
+      }
 
-    function validUserProfile() {
-      return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah', 'Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']
-        && request.resource.data.isActive is bool
-        && request.resource.data.username is string
-        && request.resource.data.displayName is string
-        && (!('teacherId' in request.resource.data)
-          || request.resource.data.teacherId == null
-          || request.resource.data.teacherId is string);
-    }
+      function validUserProfile() {
+        return request.resource.data.role in ['admin', 'guru', 'Admin', 'Guru', 'Guru Mapel', 'Wali Kelas', 'Kepala Sekolah', 'Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']
+          && request.resource.data.isActive is bool
+          && request.resource.data.username is string
+          && request.resource.data.displayName is string
+          && (!('teacherId' in request.resource.data)
+            || request.resource.data.teacherId == null
+            || request.resource.data.teacherId is string);
+      }
 
-    match /users/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin()
-        || (isHeadmaster() && (resource.data.get('role', '') in ['Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']
-          || (resource.data.get('roles', []) is list && resource.data.get('roles', []).hasAny(['Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']))));
-      allow create, update: if isAdmin() && validUserProfile();
-      allow delete: if isAdmin();
-    }
+      match /users/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow list: if isAdmin()
+          || (isHeadmaster() && (resource.data.get('role', '') in ['Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']
+            || (resource.data.get('roles', []) is list && resource.data.get('roles', []).hasAny(['Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']))));
+        allow create, update: if isAdmin() && validUserProfile();
+        allow delete: if isAdmin();
+      }
 
-    match /settings/{settingId} {
-      allow read: if activeUser();
-      allow write: if isAdmin();
-    }
+      match /settings/{settingId} {
+        allow read: if activeUser();
+        allow write: if isAdmin();
+      }
 
-    match /teachers/{documentId} {
-      allow read: if activeUser();
-      allow write: if isAdmin();
-    }
+      match /teachers/{documentId} {
+        allow read: if activeUser();
+        allow write: if isAdmin();
+      }
 
-    match /students/{documentId} {
-      allow read: if activeUser();
-      allow write: if isAdmin();
-    }
+      match /students/{documentId} {
+        allow read: if activeUser();
+        allow write: if isAdmin();
+      }
 
-    match /classes/{documentId} {
-      allow read: if activeUser();
-      allow write: if isAdmin();
-    }
+      match /classes/{documentId} {
+        allow read: if activeUser();
+        allow write: if isAdmin();
+      }
 
-    match /subjects/{documentId} {
-      allow read: if activeUser();
-      allow write: if isAdmin();
-    }
+      match /subjects/{documentId} {
+        allow read: if activeUser();
+        allow write: if isAdmin();
+      }
 
-    match /teachingAssignments/{documentId} {
-      allow read: if activeUser();
-      allow write: if isAdmin();
-    }
+      match /teachingAssignments/{documentId} {
+        allow read: if activeUser();
+        allow write: if isAdmin();
+      }
 
-    match /attendance/{attendanceId} {
-      allow read: if activeUser();
-      allow create, update: if canRecordAttendance();
-      allow delete: if isAdmin();
-
-      match /records/{studentId} {
+      match /attendance/{attendanceId} {
         allow read: if activeUser();
         allow create, update: if canRecordAttendance();
         allow delete: if isAdmin();
+
+        match /records/{studentId} {
+          allow read: if activeUser();
+          allow create, update: if canRecordAttendance();
+          allow delete: if isAdmin();
+        }
+      }
+
+      match /extracurriculars/{extracurricularId} {
+        allow read: if activeUser();
+        allow create: if isAdmin() || isHeadmaster();
+        allow update, delete: if canManageExtracurricular(extracurricularId);
+      }
+
+      match /extracurricularAttendance/{sessionId} {
+        allow read: if activeUser();
+        allow create, update: if canRecordExtracurricularAttendance(request.resource.data.extracurricularId);
+        allow delete: if canManageExtracurricular(resource.data.extracurricularId);
+      }
+
+      match /assessmentChapters/{chapterId} {
+        allow read: if activeUser();
+        allow create, update: if isAdmin() || isHeadmaster() || isGuru();
+        allow delete: if isAdmin() || isHeadmaster()
+          || (activeUser() && resource.data.get('createdByUid', '') == request.auth.uid);
+      }
+
+      match /assessmentScores/{scoreId} {
+        allow read: if activeUser();
+        allow create, update: if isAdmin() || isHeadmaster() || isGuru();
+        allow delete: if isAdmin() || isHeadmaster()
+          || (activeUser() && (resource.data.get('createdByUid', '') == request.auth.uid
+            || resource.data.get('updatedByUid', '') == request.auth.uid));
+      }
+
+      match /homeworks/{homeworkId} {
+        allow read: if activeUser();
+        allow create, update: if isAdmin() || isHeadmaster() || isGuru();
+        allow delete: if isAdmin() || isHeadmaster()
+          || (activeUser() && resource.data.get('createdByUid', '') == request.auth.uid);
+      }
+
+      match /digitalBooks/{bookId} {
+        allow read: if activeUser();
+        allow create, update, delete: if isAdmin() || isHeadmaster();
+      }
+
+      match /activityLogs/{logId} {
+        allow read, write: if isAdmin();
+      }
+
+      // Future module collections stay denied until explicit policies are reviewed.
+      match /{document=**} {
+        allow read, write: if false;
       }
     }
-
-    match /extracurriculars/{extracurricularId} {
-      allow read: if activeUser();
-      allow create: if isAdmin() || isHeadmaster();
-      allow update, delete: if canManageExtracurricular(extracurricularId);
-    }
-
-    match /extracurricularAttendance/{sessionId} {
-      allow read: if activeUser();
-      allow create, update: if canRecordExtracurricularAttendance(request.resource.data.extracurricularId);
-      allow delete: if canManageExtracurricular(resource.data.extracurricularId);
-    }
-
-    match /assessmentChapters/{chapterId} {
-      allow read: if activeUser();
-      allow create, update: if isAdmin() || isHeadmaster() || isGuru();
-      allow delete: if isAdmin() || isHeadmaster()
-        || (activeUser() && resource.data.get('createdByUid', '') == request.auth.uid);
-    }
-
-    match /assessmentScores/{scoreId} {
-      allow read: if activeUser();
-      allow create, update: if isAdmin() || isHeadmaster() || isGuru();
-      allow delete: if isAdmin() || isHeadmaster()
-        || (activeUser() && (resource.data.get('createdByUid', '') == request.auth.uid
-          || resource.data.get('updatedByUid', '') == request.auth.uid));
-    }
-
-    match /homeworks/{homeworkId} {
-      allow read: if activeUser();
-      allow create, update: if isAdmin() || isHeadmaster() || isGuru();
-      allow delete: if isAdmin() || isHeadmaster()
-        || (activeUser() && resource.data.get('createdByUid', '') == request.auth.uid);
-    }
-
-    match /digitalBooks/{bookId} {
-      allow read: if activeUser();
-      allow create, update, delete: if isAdmin() || isHeadmaster();
-    }
-
-    match /activityLogs/{logId} {
-      allow read, write: if isAdmin();
-    }
-
-    // Future module collections stay denied until explicit policies are reviewed.
-    match /{document=**} {
-      allow read, write: if false;
-    }
   }
-}
