@@ -38,7 +38,7 @@ const views = {
   penilaian: { label: "Nilai Harian", render: renderPenilaian, init: initPenilaian },
   pustaka: { label: "Pustaka Digital", render: renderPustaka, init: initPustaka },
   akun: { label: "Pengaturan Akun", render: renderAkun, init: initAkun },
-  pengaturan: { label: "Pengaturan", render: renderPengaturan, init: initPengaturan }
+  pengaturan: { label: "Pengaturan Sistem", render: renderPengaturan, init: initPengaturan }
 };
 
 const bootView = document.querySelector("#bootView");
