@@ -10,6 +10,7 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
+import { getRoleLabels } from "../role-label.js";
 
 let dashboardHomeworkTimer = null;
 
@@ -59,18 +60,11 @@ function greetingForHour(hour) {
   return "Selamat Malam";
 }
 
-function roleLabels(profile) {
-  const roles = Array.isArray(profile.roles) && profile.roles.length
-    ? profile.roles
-    : [profile.role === "admin" ? "Admin" : "Guru"];
-  return roles.map((role) => String(role).trim()).filter(Boolean);
-}
-
 export function renderDashboard(profile) {
   const isAdmin = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])]
     .some((role) => String(role ?? "").trim().toLowerCase() === "admin");
   const displayName = escapeHtml(profile.displayName || "Guru");
-  const roles = roleLabels(profile).map((role) => `<span class="dashboard-role-badge">${escapeHtml(role)}</span>`).join("");
+  const roles = getRoleLabels(profile).map((role) => `<span class="dashboard-role-badge">${escapeHtml(role)}</span>`).join("");
   return `
     <section class="dashboard-page" aria-labelledby="dashboardTitle">
       <div class="dashboard-heading">

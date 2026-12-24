@@ -92,7 +92,7 @@ function imageBytes(buffer) {
 
 async function getLocalLogoBase64() {
   try {
-    const response = await fetch(new URL("./assets/logo-mita.png", document.baseURI));
+    const response = await fetch(new URL("./assets/logo-sekolah.png", document.baseURI));
     if (!response.ok) return null;
     return { base64: imageBytes(await response.arrayBuffer()), extension: "png" };
   } catch {
@@ -209,6 +209,7 @@ export function initEkskul(profile) {
   let recapRange = null;
   let academicYear = "";
   let schoolName = "MIS Tanbihul Athfal";
+  let schoolLogoUrl = "./assets/logo-sekolah.png";
   let activeTab = "list";
 
   function setStatus(message, error = false) {
@@ -424,7 +425,9 @@ export function initEkskul(profile) {
       }
       if (profile.uid) coachNames.set(profile.uid, profile.displayName || profile.name || coachNames.get(profile.uid) || profile.uid);
       academicYear = academicSnapshot.exists() ? academicSnapshot.data().academicYear || "" : "";
-      schoolName = schoolSnapshot.exists() ? schoolSnapshot.data().name || schoolName : schoolName;
+      const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
+      schoolName = schoolData.name || schoolName;
+      schoolLogoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
       selectedExtracurricularId = extracurriculars.some((item) => item.id === selectedExtracurricularId && item.isActive) ? selectedExtracurricularId : "";
       renderActivities();
       fillActivitySelects();
@@ -864,10 +867,10 @@ export function initEkskul(profile) {
     exportPdfButton.disabled = true;
     try {
       const meta = exportMeta(activity);
-      printArea.innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(new URL("./assets/logo-mita.png", document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName.toLocaleUpperCase("id"))}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header><div class="ekskul-print-meta"><span><strong>Ekskul:</strong> ${escapeHtml(activity.name)}</span><span><strong>Tahun Ajaran:</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Pembina:</strong> ${escapeHtml(meta.coach)}</span><span><strong>Semester:</strong> ${escapeHtml(meta.semester)}</span><span><strong>Periode:</strong> ${escapeHtml(meta.period)}</span><span><strong>Tanggal Export:</strong> ${escapeHtml(meta.exportedAt)}</span></div><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
+      printArea.innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(new URL(schoolLogoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName.toLocaleUpperCase("id"))}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header><div class="ekskul-print-meta"><span><strong>Ekskul:</strong> ${escapeHtml(activity.name)}</span><span><strong>Tahun Ajaran:</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Pembina:</strong> ${escapeHtml(meta.coach)}</span><span><strong>Semester:</strong> ${escapeHtml(meta.semester)}</span><span><strong>Periode:</strong> ${escapeHtml(meta.period)}</span><span><strong>Tanggal Export:</strong> ${escapeHtml(meta.exportedAt)}</span></div><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-wongmit.png", document.baseURI).href;
+      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       window.print();
       setRecapStatus("PDF siap dicetak atau disimpan.");

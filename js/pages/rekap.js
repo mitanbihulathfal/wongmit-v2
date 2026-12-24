@@ -134,7 +134,7 @@ async function createProfessionalWorkbook({
 
   let logoAdded = false;
   try {
-    const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
+    const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-sekolah.png", document.baseURI).href);
     if (logoData) {
       const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
       sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
@@ -608,7 +608,7 @@ export function initRekap(profile) {
         headers: header,
         rows: data,
         sheetName: "Rekap Absensi",
-        logoUrl: schoolData.logoUrl || "",
+        logoUrl: schoolData.schoolLogoDataUrl || "",
         exportedBy: profile.displayName || "-"
       });
       downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `REKAP_ABSENSI_${date}.xlsx`);
@@ -630,7 +630,7 @@ export function initRekap(profile) {
       const rows = sortRows();
       const range = getDateRange();
       const exportedAt = getExportedAt();
-      const logoUrl = schoolData.logoUrl || "./assets/logo-mita.png";
+      const logoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
       printArea.innerHTML = `
         <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
         <div class="rekap-print-meta"><span><strong>Guru :</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Tahun Ajaran :</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Semester :</strong> ${escapeHtml(getSemesterLabel(range))}</span><span><strong>Periode :</strong> ${escapeHtml(getPeriodLabel())}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
@@ -638,7 +638,7 @@ export function initRekap(profile) {
         <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-mita.png", document.baseURI).href;
+      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       window.print();
       setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");

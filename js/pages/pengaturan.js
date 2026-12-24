@@ -21,6 +21,46 @@ const BACKUP_COLLECTIONS = [
   "extracurriculars",
   "extracurricularAttendance"
 ];
+
+const DEFAULT_APP_LOGO = "./assets/logo-aplikasi.png";
+const DEFAULT_FAVICON = "./assets/favicon.png";
+const DEFAULT_SCHOOL_LOGO = "./assets/logo-sekolah.png";
+
+async function compressUploadedImage(file, maxDimension) {
+  const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+  if (!file || !allowedTypes.includes(file.type)) {
+    throw new Error("Pilih file PNG, JPEG, WebP, atau SVG yang valid.");
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("File gambar tidak dapat dibaca."));
+      image.src = objectUrl;
+    });
+    const sourceWidth = image.naturalWidth || maxDimension;
+    const sourceHeight = image.naturalHeight || maxDimension;
+    const scale = Math.min(1, maxDimension / sourceWidth, maxDimension / sourceHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Browser tidak dapat memproses gambar.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Gambar gagal dikompresi.")), "image/png");
+    });
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Gambar gagal dikonversi."));
+      reader.onerror = () => reject(new Error("Gambar gagal dibaca."));
+      reader.readAsDataURL(blob);
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 const OPTIONAL_BACKUP_COLLECTIONS = new Set(["extracurriculars", "extracurricularAttendance"]);
 const PROMOTION_SKIP = "__skip__";
 const PROMOTION_GRADUATE = "__graduate__";
@@ -98,8 +138,8 @@ export function renderPengaturan(profile) {
         <section class="settings-panel" data-settings-panel="school" hidden>
           <article class="settings-card">
             <div class="settings-card-header"><span aria-hidden="true">⌂</span><div><h2>Sekolah</h2><p>Identitas resmi dan logo lokal madrasah.</p></div></div>
-            <div class="settings-logo-preview"><img src="./assets/logo-mita.png" alt="Logo MIS Tanbihul Athfal"><span>Logo madrasah · assets/logo-mita.png</span></div>
             <form id="schoolSettingsForm" class="settings-form">
+              <div class="settings-logo-upload"><img id="schoolLogoPreview" src="${DEFAULT_SCHOOL_LOGO}" alt="Pratinjau logo sekolah"><div><label class="master-field"><span>Logo Sekolah</span><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" ${isAdmin ? "" : "disabled"}></label><button id="schoolLogoResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset ke Default</button></div></div>
               <label class="master-field"><span>Nama Madrasah</span><input id="schoolName" name="schoolName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
               <label class="master-field"><span>Kepala Madrasah</span><input id="principalName" name="principalName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
               <label class="master-field"><span>NIP Kepala Madrasah</span><input id="principalNip" name="principalNip" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
@@ -111,8 +151,11 @@ export function renderPengaturan(profile) {
         <section class="settings-panel" data-settings-panel="system" hidden>
           <article class="settings-card">
             <div class="settings-card-header"><span aria-hidden="true">⚙</span><div><h2>Sistem</h2><p>Identitas aplikasi dan status layanan.</p></div></div>
-            <div class="settings-logo-pair"><div class="settings-logo-preview"><img src="./assets/logo-wongmit.png" alt="Logo WONG MIT"><span>Logo aplikasi · assets/logo-wongmit.png</span></div><div class="settings-logo-preview settings-logo-preview--favicon"><img src="./assets/logo-mita.png" alt="Favicon aplikasi"><span>Favicon · assets/logo-mita.png</span></div></div>
             <form id="systemSettingsForm" class="settings-form">
+              <div class="settings-logo-pair">
+                <div class="settings-logo-upload"><img id="appLogoPreview" src="${DEFAULT_APP_LOGO}" alt="Pratinjau logo aplikasi"><div><label class="master-field"><span>Logo Aplikasi</span><input id="appLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" ${isAdmin ? "" : "disabled"}></label><button id="appLogoResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset ke Default</button></div></div>
+                <div class="settings-logo-upload settings-logo-upload--favicon"><img id="faviconPreview" src="${DEFAULT_FAVICON}" alt="Pratinjau favicon"><div><label class="master-field"><span>Favicon</span><input id="faviconFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" ${isAdmin ? "" : "disabled"}></label><button id="faviconResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset ke Default</button></div></div>
+              </div>
               <label class="master-field"><span>Nama Aplikasi</span><input id="systemAppName" name="appName" type="text" maxlength="100" ${isAdmin ? "" : "readonly"}></label>
               <label class="master-field"><span>Tagline Aplikasi</span><textarea id="systemTagline" name="tagline" rows="2" maxlength="160" ${isAdmin ? "" : "readonly"}></textarea></label>
               <label class="master-field"><span>Versi Aplikasi</span><input id="systemVersion" name="version" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
@@ -145,6 +188,15 @@ export function initPengaturan(profile) {
   const schoolNameInput = document.querySelector("#schoolName");
   const principalNameInput = document.querySelector("#principalName");
   const principalNipInput = document.querySelector("#principalNip");
+  const schoolLogoFile = document.querySelector("#schoolLogoFile");
+  const schoolLogoPreview = document.querySelector("#schoolLogoPreview");
+  const schoolLogoResetButton = document.querySelector("#schoolLogoResetButton");
+  const appLogoFile = document.querySelector("#appLogoFile");
+  const appLogoPreview = document.querySelector("#appLogoPreview");
+  const appLogoResetButton = document.querySelector("#appLogoResetButton");
+  const faviconFile = document.querySelector("#faviconFile");
+  const faviconPreview = document.querySelector("#faviconPreview");
+  const faviconResetButton = document.querySelector("#faviconResetButton");
   const systemAppNameInput = document.querySelector("#systemAppName");
   const systemTaglineInput = document.querySelector("#systemTagline");
   const systemVersionInput = document.querySelector("#systemVersion");
@@ -188,6 +240,51 @@ export function initPengaturan(profile) {
   let academicSettings = {};
   let schoolSettings = {};
   let systemSettings = {};
+  let schoolLogoDataUrl = "";
+  let appLogoDataUrl = "";
+  let faviconDataUrl = "";
+
+  function updateImagePreview(element, dataUrl, defaultUrl) {
+    if (element) element.src = dataUrl || defaultUrl;
+  }
+
+  function bindImageUpload(input, preview, maxDimension, onChange, formStatus) {
+    input?.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressUploadedImage(file, maxDimension);
+        onChange(dataUrl);
+        updateImagePreview(preview, dataUrl, "");
+        setFormStatus(formStatus, "Pratinjau gambar siap. Tekan tombol simpan untuk menerapkan perubahan.");
+      } catch (error) {
+        input.value = "";
+        setFormStatus(formStatus, error.message || "Gambar gagal diproses.", true);
+      }
+    });
+  }
+
+  bindImageUpload(schoolLogoFile, schoolLogoPreview, 256, (value) => { schoolLogoDataUrl = value; }, schoolFormStatus);
+  bindImageUpload(appLogoFile, appLogoPreview, 256, (value) => { appLogoDataUrl = value; }, systemFormStatus);
+  bindImageUpload(faviconFile, faviconPreview, 64, (value) => { faviconDataUrl = value; }, systemFormStatus);
+  schoolLogoResetButton?.addEventListener("click", () => {
+    schoolLogoDataUrl = "";
+    schoolLogoFile.value = "";
+    updateImagePreview(schoolLogoPreview, "", DEFAULT_SCHOOL_LOGO);
+    setFormStatus(schoolFormStatus, "Logo sekolah akan kembali ke default setelah disimpan.");
+  });
+  appLogoResetButton?.addEventListener("click", () => {
+    appLogoDataUrl = "";
+    appLogoFile.value = "";
+    updateImagePreview(appLogoPreview, "", DEFAULT_APP_LOGO);
+    setFormStatus(systemFormStatus, "Logo aplikasi akan kembali ke default setelah disimpan.");
+  });
+  faviconResetButton?.addEventListener("click", () => {
+    faviconDataUrl = "";
+    faviconFile.value = "";
+    updateImagePreview(faviconPreview, "", DEFAULT_FAVICON);
+    setFormStatus(systemFormStatus, "Favicon akan kembali ke default setelah disimpan.");
+  });
 
   function setStatus(message, isError = false) {
     statusLabel.textContent = message;
@@ -237,6 +334,12 @@ export function initPengaturan(profile) {
       schoolNameInput.value = school.name || "";
       principalNameInput.value = school.principalName || "";
       principalNipInput.value = school.principalNip || "";
+      schoolLogoDataUrl = school.schoolLogoDataUrl || "";
+      appLogoDataUrl = system.appLogoDataUrl || "";
+      faviconDataUrl = system.faviconDataUrl || "";
+      updateImagePreview(schoolLogoPreview, schoolLogoDataUrl, DEFAULT_SCHOOL_LOGO);
+      updateImagePreview(appLogoPreview, appLogoDataUrl, DEFAULT_APP_LOGO);
+      updateImagePreview(faviconPreview, faviconDataUrl, DEFAULT_FAVICON);
       systemAppNameInput.value = system.appName || "WONG MIT";
       systemTaglineInput.value = system.tagline || "Sistem Informasi Madrasah";
       systemVersionInput.value = system.version || "2.0";
@@ -689,11 +792,13 @@ export function initPengaturan(profile) {
     const school = {
       name,
       principalName: document.querySelector("#schoolSettingsForm #principalName")?.value.trim() || "",
-      principalNip: document.querySelector("#schoolSettingsForm #principalNip")?.value.trim() || ""
+      principalNip: document.querySelector("#schoolSettingsForm #principalNip")?.value.trim() || "",
+      schoolLogoDataUrl
     };
     try {
       await setDoc(doc(db, "settings", "school"), { ...school, updatedAt: serverTimestamp() }, { merge: true });
       schoolSettings = { ...schoolSettings, ...school };
+      window.dispatchEvent(new CustomEvent("wongmit:school-settings-updated", { detail: school }));
       setStatus("Identitas madrasah berhasil disimpan.");
       setFormStatus(schoolFormStatus, "Identitas madrasah berhasil disimpan.");
       updateMenuSummaries(academicSettings, schoolSettings, systemSettings);
@@ -717,10 +822,18 @@ export function initPengaturan(profile) {
     button.disabled = true;
     button.textContent = "Menyimpan...";
     setFormStatus(systemFormStatus, "Menyimpan pengaturan sistem...");
-    const system = { appName, tagline: systemTaglineInput.value.trim(), version: systemVersionInput.value.trim(), maintenanceMode: systemMaintenanceInput.checked };
+    const system = {
+      appName,
+      tagline: systemTaglineInput.value.trim(),
+      version: systemVersionInput.value.trim(),
+      maintenanceMode: systemMaintenanceInput.checked,
+      appLogoDataUrl,
+      faviconDataUrl
+    };
     try {
       await setDoc(doc(db, "settings", "system"), { ...system, updatedAt: serverTimestamp() }, { merge: true });
       systemSettings = { ...systemSettings, ...system };
+      window.dispatchEvent(new CustomEvent("wongmit:system-settings-updated", { detail: system }));
       setStatus("Pengaturan sistem berhasil disimpan.");
       setFormStatus(systemFormStatus, "Pengaturan sistem berhasil disimpan.");
       updateMenuSummaries(academicSettings, schoolSettings, systemSettings);

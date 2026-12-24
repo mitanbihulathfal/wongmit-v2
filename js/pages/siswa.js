@@ -93,7 +93,7 @@ async function createProfessionalWorkbook({
 
   let logoAdded = false;
   try {
-    const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-mita.png", document.baseURI).href);
+    const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-sekolah.png", document.baseURI).href);
     if (logoData) {
       const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
       sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
@@ -418,7 +418,7 @@ export function initSiswa(profile) {
         headers: ["No", "NISN", "Nama", "Tempat Lahir", "Tanggal Lahir", "JK", "Kelas", "Status"],
         rows,
         sheetName: "Data Siswa",
-        logoUrl: schoolData.logoUrl || ""
+        logoUrl: schoolData.schoolLogoDataUrl || ""
       });
       downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Data_Siswa_${classId || "SemuaKelas"}.xlsx`);
       setStatus("Export Excel berhasil dibuat.");
@@ -441,7 +441,7 @@ export function initSiswa(profile) {
       const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
       const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
       const schoolName = schoolData.name || "MIS TANBIHUL ATHFAL";
-      const logoUrl = schoolData.logoUrl || "./assets/logo-mita.png";
+      const logoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
       const exportedAt = new Date().toLocaleString("id-ID", {
         day: "2-digit",
         month: "long",
@@ -455,7 +455,7 @@ export function initSiswa(profile) {
         <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-mita.png", document.baseURI).href;
+      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       window.print();
       setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");

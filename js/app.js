@@ -19,7 +19,11 @@ import { initSiswa, renderSiswa } from "./pages/siswa.js";
 import { initEkskul, renderEkskul } from "./pages/ekskul.js";
 import { initPenilaian, renderPenilaian } from "./pages/penilaian.js";
 import { initPustaka, renderPustaka } from "./pages/pustaka.js";
+import { formatRoleLabel } from "./role-label.js";
 
+const DEFAULT_APP_LOGO = "./assets/logo-aplikasi.png";
+const DEFAULT_FAVICON = "./assets/favicon.png";
+const DEFAULT_SCHOOL_LOGO = "./assets/logo-sekolah.png";
 const views = {
   dashboard: { label: "Dashboard", render: renderDashboard, init: initDashboard },
   guru: { label: "Guru", render: renderGuru, init: initGuru },
@@ -62,8 +66,10 @@ const DEFAULT_SYSTEM_SETTINGS = Object.freeze({
 
 let currentProfile = null;
 let currentPage = "dashboard";
-let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS };
+let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS, appLogoDataUrl: "", faviconDataUrl: "" };
+let brandingLoadSequence = 0;
 let systemSettingsUnsubscribe = null;
+let schoolSettingsUnsubscribe = null;
 let authRequest = 0;
 let pendingLoginError = "";
 let sidebarHistoryEntry = false;
@@ -124,7 +130,9 @@ function normalizeSystemSettings(data = {}) {
     appName: typeof data.appName === "string" && data.appName.trim() ? data.appName.trim() : DEFAULT_SYSTEM_SETTINGS.appName,
     tagline: typeof data.tagline === "string" && data.tagline.trim() ? data.tagline.trim() : DEFAULT_SYSTEM_SETTINGS.tagline,
     version: typeof data.version === "string" && data.version.trim() ? data.version.trim() : DEFAULT_SYSTEM_SETTINGS.version,
-    maintenanceMode: data.maintenanceMode === true
+    maintenanceMode: data.maintenanceMode === true,
+    appLogoDataUrl: typeof data.appLogoDataUrl === "string" ? data.appLogoDataUrl : "",
+    faviconDataUrl: typeof data.faviconDataUrl === "string" ? data.faviconDataUrl : ""
   };
 }
 
@@ -141,20 +149,41 @@ function applySystemSettings(data = {}) {
     if (element) element.textContent = tagline;
   });
   document.querySelectorAll(".brand-lockup img.app-logo").forEach((image) => { image.alt = `Logo ${appName}`; });
+  document.querySelectorAll("img.app-logo").forEach((image) => {
+    image.src = systemSettings.appLogoDataUrl || DEFAULT_APP_LOGO;
+    image.alt = `Logo ${appName}`;
+  });
+  const favicon = document.querySelector('link[rel="icon"]');
+  if (favicon) favicon.href = systemSettings.faviconDataUrl || DEFAULT_FAVICON;
+}
+
+function applySchoolSettings(data = {}) {
+  const logo = typeof data.schoolLogoDataUrl === "string" && data.schoolLogoDataUrl
+    ? data.schoolLogoDataUrl
+    : DEFAULT_SCHOOL_LOGO;
+  document.querySelectorAll("img.school-logo").forEach((image) => { image.src = logo; });
 }
 
 async function loadSystemSettings() {
+  const loadSequence = ++brandingLoadSequence;
   let timeoutId;
   try {
-    const readSettings = getDoc(doc(db, "settings", "system"))
-      .then((snapshot) => snapshot.exists() ? snapshot.data() : DEFAULT_SYSTEM_SETTINGS)
-      .catch(() => DEFAULT_SYSTEM_SETTINGS);
+    const readSettings = Promise.all([
+      getDoc(doc(db, "settings", "system")),
+      getDoc(doc(db, "settings", "school"))
+    ]).then(([systemSnapshot, schoolSnapshot]) => ({
+      system: systemSnapshot.exists() ? systemSnapshot.data() : DEFAULT_SYSTEM_SETTINGS,
+      school: schoolSnapshot.exists() ? schoolSnapshot.data() : {}
+    })).catch(() => ({ system: DEFAULT_SYSTEM_SETTINGS, school: {} }));
     const timeout = new Promise((resolve) => { timeoutId = window.setTimeout(() => resolve(null), 1500); });
     const settings = await Promise.race([readSettings, timeout]);
-    applySystemSettings(settings || DEFAULT_SYSTEM_SETTINGS);
+    if (loadSequence !== brandingLoadSequence) return systemSettings;
+    applySystemSettings(settings?.system || DEFAULT_SYSTEM_SETTINGS);
+    applySchoolSettings(settings?.school || {});
     return systemSettings;
   } catch {
     applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+    applySchoolSettings({});
     return systemSettings;
   } finally {
     window.clearTimeout(timeoutId);
@@ -171,6 +200,7 @@ function showMaintenance(profile = currentProfile) {
 
 function watchSystemSettings() {
   systemSettingsUnsubscribe?.();
+  schoolSettingsUnsubscribe?.();
   try {
     systemSettingsUnsubscribe = onSnapshot(doc(db, "settings", "system"), (snapshot) => {
       applySystemSettings(snapshot.exists() ? snapshot.data() : DEFAULT_SYSTEM_SETTINGS);
@@ -185,7 +215,21 @@ function watchSystemSettings() {
   } catch {
     applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
   }
+  try {
+    schoolSettingsUnsubscribe = onSnapshot(doc(db, "settings", "school"), (snapshot) => {
+      applySchoolSettings(snapshot.exists() ? snapshot.data() : {});
+    }, () => applySchoolSettings({}));
+  } catch {
+    applySchoolSettings({});
+  }
 }
+
+window.addEventListener("wongmit:system-settings-updated", (event) => {
+  applySystemSettings({ ...systemSettings, ...(event.detail || {}) });
+});
+window.addEventListener("wongmit:school-settings-updated", (event) => {
+  applySchoolSettings(event.detail || {});
+});
 
 function setLoginError(message) {
   loginError.textContent = message;
@@ -197,16 +241,6 @@ function setLoginLoading(isLoading) {
   loginButton.querySelector(".button-label").hidden = isLoading;
   loginButton.querySelector(".button-arrow").hidden = isLoading;
   loginButton.querySelector(".button-loading").hidden = !isLoading;
-}
-
-function roleLabel(profile = {}) {
-  const roles = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])].filter(Boolean);
-  const normalized = roles.map((role) => String(role).toLocaleLowerCase("id").replace(/[\s_-]+/g, ""));
-  if (normalized.includes("admin")) return "Admin";
-  if (normalized.some((role) => ["kepsek", "kepalasekolah"].includes(role))) return "Kepala Sekolah";
-  if (normalized.includes("guruekskul")) return "Guru Ekskul";
-  if (normalized.some((role) => ["guru", "gurumapel", "walikelas"].includes(role))) return "Guru";
-  return String(roles[0] || "Pengguna");
 }
 
 function isAdminProfile(profile) {
@@ -310,7 +344,7 @@ function showApplication(profile) {
   if (ekskulNav) ekskulNav.hidden = !canAccessEkskul(profile);
 
   const displayName = profile.displayName || profile.name || "Pengguna";
-  const compactRole = roleLabel(profile);
+  const compactRole = formatRoleLabel(profile);
   document.querySelector("#userName").textContent = displayName;
   document.querySelector("#userRole").textContent = compactRole;
   document.querySelector("#userInitial").textContent = displayName.trim().charAt(0).toUpperCase() || "W";
@@ -436,6 +470,8 @@ watchAuthState(async (user) => {
     currentProfile = null;
     systemSettingsUnsubscribe?.();
     systemSettingsUnsubscribe = null;
+    schoolSettingsUnsubscribe?.();
+    schoolSettingsUnsubscribe = null;
     showLogin(pendingLoginError);
     pendingLoginError = "";
     return;
