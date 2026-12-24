@@ -46,6 +46,7 @@ const passwordInput = document.querySelector("#password");
 const togglePasswordButton = document.querySelector("#togglePassword");
 const sidebarLogoutButton = document.querySelector("#sidebarLogoutButton");
 const sidebarToggle = document.querySelector("#sidebarToggle");
+const topbarAppName = document.querySelector("#topbarAppName");
 const appSidebar = document.querySelector("#appSidebar");
 const sidebarBackdrop = document.querySelector("#sidebarBackdrop");
 const pageContent = document.querySelector("#pageContent");
@@ -249,7 +250,7 @@ function updateNavigationSelection() {
   navGroups.forEach((group) => group.classList.toggle("contains-active", Boolean(group.querySelector('.nav-link[aria-current="page"]'))));
   const activeButton = [...navButtons].find((button) => button.dataset.page === currentPage);
   const activeGroup = activeButton?.closest("[data-nav-group]");
-  navGroups.forEach((group) => setNavGroupExpanded(group, group === activeGroup || (!activeGroup && group.classList.contains("is-expanded"))));
+  navGroups.forEach((group) => setNavGroupExpanded(group, group === activeGroup));
 }
 
 function navigateTo(pageName, { replace = false } = {}) {
@@ -382,6 +383,11 @@ navGroupToggleButtons.forEach((button) => {
 sidebarToggle.addEventListener("click", () => {
   const isOpen = appSidebar.classList.contains("is-open");
   setSidebarOpen(!isOpen);
+});
+
+topbarAppName.addEventListener("click", (event) => {
+  event.preventDefault();
+  navigateTo("dashboard");
 });
 
 sidebarBackdrop.addEventListener("click", closeSidebar);

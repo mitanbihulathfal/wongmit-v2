@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="./assets/logo-mita.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./assets/styles.css">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -123,12 +123,8 @@
         <img class="app-logo sidebar-app-logo" src="./assets/logo-wongmit.png" alt="Logo WONG MIT">
       </a>
       <div class="sidebar-title"><strong id="sidebarAppName">WONG MIT</strong><span id="sidebarAppTagline">Sistem Informasi Madrasah</span></div>
-      <p class="nav-caption">MENU UTAMA</p>
       <nav class="primary-nav" aria-label="Navigasi utama">
-        <section class="nav-group is-expanded" data-nav-group="utama">
-          <button class="nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupUtama" data-nav-group-toggle><span>Utama</span><span class="nav-group-chevron" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
-          <div id="navGroupUtama" class="nav-submenu"><button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9"/><path d="M9 21v-8h6v8"/></svg></span>Dashboard</button></div>
-        </section>
+        <button class="nav-link is-active" type="button" data-page="dashboard"><span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9"/><path d="M9 21v-8h6v8"/></svg></span>Dashboard</button>
         <section class="nav-group" data-nav-group="akademik">
           <button class="nav-group-toggle" type="button" aria-expanded="false" aria-controls="navGroupAkademik" data-nav-group-toggle><span>Akademik &amp; Kegiatan</span><span class="nav-group-chevron" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
           <div id="navGroupAkademik" class="nav-submenu" aria-hidden="true" inert>
@@ -169,7 +165,7 @@
       <header class="topbar">
         <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
         <div class="topbar-title">
-          <p class="topbar-kicker"><span id="topbarAppName">WONG MIT</span> <span class="topbar-separator">/</span> <span id="currentPageLabel">Dashboard</span></p>
+          <p class="topbar-kicker"><a id="topbarAppName" href="#dashboard" aria-label="Ke Dashboard">WONG MIT</a><span class="topbar-separator" aria-hidden="true">›</span><span id="currentPageLabel">Dashboard</span></p>
           <p id="schoolName" class="topbar-school">MIS Tanbihul Athfal</p>
         </div>
         <div class="topbar-actions">
