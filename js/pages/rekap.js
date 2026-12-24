@@ -107,11 +107,12 @@ async function createProfessionalWorkbook({
   rows,
   sheetName,
   logoUrl,
-  exportedBy
+  exportedBy,
+  creator
 }) {
   if (!window.ExcelJS) throw new Error("ExcelJS belum tersedia.");
   const workbook = new window.ExcelJS.Workbook();
-  workbook.creator = "WONG MIT";
+  workbook.creator = creator || "WONG MIT";
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
   sheet.mergeCells("A1:B3");
@@ -284,6 +285,7 @@ export function initRekap(profile) {
   let students = [];
   let studentOptions = [];
   let academicYear = "";
+  let semester = "";
   let currentRows = [];
   let sortKey = "name";
   let sortDirection = "asc";
@@ -405,7 +407,9 @@ export function initRekap(profile) {
       }).filter((item) => item.status === "Aktif");
       subjects = subjectSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
       teachers = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
-      academicYear = academicSnapshot.exists() && typeof academicSnapshot.data().academicYear === "string" ? academicSnapshot.data().academicYear : "";
+      const academicData = academicSnapshot.exists() ? academicSnapshot.data() : {};
+      academicYear = typeof academicData.academicYear === "string" ? academicData.academicYear : "";
+      semester = typeof academicData.semester === "string" ? academicData.semester.trim() : "";
       renderClassOptions();
       updateTeacherOptions();
       updateSubjectOptions();
@@ -591,8 +595,14 @@ export function initRekap(profile) {
       const range = getDateRange();
       const labels = getFilterLabels();
       const exportedAt = getExportedAt();
-      const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
+      const semesterLabel = semester || getSemesterLabel(range);
+      const [schoolSnapshot, systemSnapshot] = await Promise.all([
+        getDoc(doc(db, "settings", "school")),
+        getDoc(doc(db, "settings", "system"))
+      ]);
       const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
+      const systemData = systemSnapshot.exists() ? systemSnapshot.data() : {};
+      const creator = typeof systemData.appName === "string" && systemData.appName.trim() ? systemData.appName.trim() : "WONG MIT";
       const output = await createProfessionalWorkbook({
         title: "REKAP ABSENSI",
         schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
@@ -602,14 +612,15 @@ export function initRekap(profile) {
           "Kelas": labels.classLabel,
           "Periode": getPeriodLabel(),
           "Tahun Ajaran": academicYear || "-",
-          "Semester": getSemesterLabel(range),
+          "Semester": semesterLabel,
           "Tanggal Export": exportedAt
         },
         headers: header,
         rows: data,
         sheetName: "Rekap Absensi",
         logoUrl: schoolData.schoolLogoDataUrl || "",
-        exportedBy: profile.displayName || "-"
+        exportedBy: profile.displayName || "-",
+        creator
       });
       downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `REKAP_ABSENSI_${date}.xlsx`);
       setStatus("Export Excel berhasil dibuat.");
@@ -629,11 +640,12 @@ export function initRekap(profile) {
       const labels = getFilterLabels();
       const rows = sortRows();
       const range = getDateRange();
+      const semesterLabel = semester || getSemesterLabel(range);
       const exportedAt = getExportedAt();
       const logoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
       printArea.innerHTML = `
         <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
-        <div class="rekap-print-meta"><span><strong>Guru :</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Tahun Ajaran :</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Semester :</strong> ${escapeHtml(getSemesterLabel(range))}</span><span><strong>Periode :</strong> ${escapeHtml(getPeriodLabel())}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
+        <div class="rekap-print-meta"><span><strong>Guru :</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Tahun Ajaran :</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Semester :</strong> ${escapeHtml(semesterLabel)}</span><span><strong>Periode :</strong> ${escapeHtml(getPeriodLabel())}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
         <table><thead><tr><th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>%</th><th>Keterangan</th></tr></thead><tbody>${rows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.hadir}</td><td>${row.sakit}</td><td>${row.izin}</td><td>${row.alpa}</td><td>${row.persentase}%</td><td>${escapeHtml(row.keterangan)}</td></tr>`).join("")}</tbody></table>
         <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
       const logo = printArea.querySelector("img");

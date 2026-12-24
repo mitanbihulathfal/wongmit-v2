@@ -65,11 +65,12 @@ async function createProfessionalWorkbook({
   headers,
   rows,
   sheetName,
-  logoUrl
+  logoUrl,
+  creator
 }) {
   if (!window.ExcelJS) throw new Error("ExcelJS belum tersedia.");
   const workbook = new window.ExcelJS.Workbook();
-  workbook.creator = "WONG MIT";
+  workbook.creator = creator || "WONG MIT";
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
 
@@ -105,7 +106,8 @@ async function createProfessionalWorkbook({
 
   const metadataCells = [
     ["A5", "B5", "label"], ["C5", "D5", "value"], ["A6", "B6", "label"], ["C6", "D6", "value"],
-    ["E5", "E5", "label"], ["F5", "H5", "value"], ["E6", "E6", "label"], ["F6", "H6", "value"]
+    ["E5", "E5", "label"], ["F5", "H5", "value"], ["E6", "E6", "label"], ["F6", "H6", "value"],
+    ["A7", "B7", "label"], ["C7", "D7", "value"]
   ];
   const metaEntries = Object.entries(meta);
   metadataCells.forEach(([start, end, type], index) => {
@@ -118,6 +120,7 @@ async function createProfessionalWorkbook({
     cell.font = { name: "Calibri", bold: type === "label", color: { argb: "FF0F2942" } };
     cell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
   });
+  [5, 6, 7].forEach((row) => { sheet.getRow(row).height = 20; });
 
   const headerRow = 8;
   headers.forEach((header, index) => {
@@ -349,6 +352,7 @@ export function initSiswa(profile) {
   let classes = [];
   let importRows = [];
   let academicYear = "";
+  let semester = "";
   let sortKey = "className";
   let sortDirection = "asc";
 
@@ -403,14 +407,20 @@ export function initSiswa(profile) {
     exportExcelButton.disabled = true;
     exportExcelButton.textContent = "Memproses...";
     try {
-      const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
+      const [schoolSnapshot, systemSnapshot] = await Promise.all([
+        getDoc(doc(db, "settings", "school")),
+        getDoc(doc(db, "settings", "system"))
+      ]);
       const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
+      const systemData = systemSnapshot.exists() ? systemSnapshot.data() : {};
+      const creator = typeof systemData.appName === "string" && systemData.appName.trim() ? systemData.appName.trim() : "WONG MIT";
       const output = await createProfessionalWorkbook({
         title: "DATA SISWA",
         schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
         periodLabel: `TAHUN AJARAN ${academicYear || "-"}`,
         meta: {
           "Kelas": selectedClass,
+          "Semester": semester || "-",
           "Jumlah": `${rows.length} siswa`,
           "Tanggal Export": exportedAt,
           "Didownload oleh": profile.displayName || "-"
@@ -418,7 +428,8 @@ export function initSiswa(profile) {
         headers: ["No", "NISN", "Nama", "Tempat Lahir", "Tanggal Lahir", "JK", "Kelas", "Status"],
         rows,
         sheetName: "Data Siswa",
-        logoUrl: schoolData.schoolLogoDataUrl || ""
+        logoUrl: schoolData.schoolLogoDataUrl || "",
+        creator
       });
       downloadBlob(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Data_Siswa_${classId || "SemuaKelas"}.xlsx`);
       setStatus("Export Excel berhasil dibuat.");
@@ -451,7 +462,7 @@ export function initSiswa(profile) {
       }).replace(" pukul ", ", ") + " WIB";
       printArea.innerHTML = `
         <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
-        <div class="siswa-print-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Didownload oleh :</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
+        <div class="siswa-print-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Semester :</strong> ${escapeHtml(semester || "-")}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Didownload oleh :</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
         <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
@@ -517,9 +528,9 @@ export function initSiswa(profile) {
         getDoc(doc(db, "settings", "academic"))
       ]);
       students = studentSnapshot.docs.map(normalizeStudent);
-      academicYear = academicSnapshot.exists() && typeof academicSnapshot.data().academicYear === "string"
-        ? academicSnapshot.data().academicYear
-        : "";
+      const academicData = academicSnapshot.exists() ? academicSnapshot.data() : {};
+      academicYear = typeof academicData.academicYear === "string" ? academicData.academicYear : "";
+      semester = typeof academicData.semester === "string" ? academicData.semester.trim() : "";
       classes = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id })).sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
       renderClassOptions();
       renderRows();
