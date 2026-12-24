@@ -1,27 +1,39 @@
-const ROLE_LABELS = new Map([
+const ROLE_LABELS = [
   ["admin", "Admin"],
   ["kepsek", "Kepala Sekolah"],
   ["kepalasekolah", "Kepala Sekolah"],
   ["walikelas", "Wali Kelas"],
   ["gurumapel", "Guru Mapel"],
   ["guruekskul", "Guru Ekskul"]
-]);
+];
 
 function normalizeRole(role) {
   return String(role ?? "").trim().toLocaleLowerCase("id").replace(/[\s_-]+/g, "");
 }
 
-export function getRoleLabels(profile = {}) {
-  const sourceRoles = [
+function roleValues(profile = {}) {
+  const teacherProfile = profile.teacherProfile || {};
+  return [
     ...(Array.isArray(profile.roles) ? profile.roles : []),
-    profile.role
+    profile.role,
+    ...(Array.isArray(profile.teacherRoles) ? profile.teacherRoles : []),
+    ...(Array.isArray(teacherProfile.roles) ? teacherProfile.roles : []),
+    teacherProfile.role
   ];
-  const labels = [...new Set(sourceRoles
-    .map((role) => ROLE_LABELS.get(normalizeRole(role)))
-    .filter(Boolean))];
+}
+
+export function roleLabels(profile = {}) {
+  const normalizedRoles = new Set(roleValues(profile).map(normalizeRole));
+  const labels = [...new Set(ROLE_LABELS
+    .filter(([value]) => normalizedRoles.has(value))
+    .map(([, label]) => label))];
   return labels.length ? labels : ["Guru"];
 }
 
+export function getRoleLabels(profile = {}) {
+  return roleLabels(profile);
+}
+
 export function formatRoleLabel(profile = {}) {
-  return getRoleLabels(profile).join(", ");
+  return roleLabels(profile).join(", ");
 }

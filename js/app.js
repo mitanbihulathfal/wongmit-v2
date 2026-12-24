@@ -252,6 +252,27 @@ function canAccessEkskul(profile) {
   return role === "admin" || role.includes("guru") || role === "wali kelas" || role === "kepala sekolah";
 }
 
+async function loadTeacherRoles(profile) {
+  if (!profile.teacherId) return profile;
+  try {
+    const snapshot = await getDoc(doc(db, "teachers", profile.teacherId));
+    if (!snapshot.exists()) return profile;
+    const teacher = snapshot.data();
+    const teacherRoles = [
+      ...(Array.isArray(teacher.roles) ? teacher.roles : []),
+      teacher.role
+    ].filter((role) => typeof role === "string" && role.trim());
+    return {
+      ...profile,
+      teacherRoles,
+      roles: [...new Set([...(Array.isArray(profile.roles) ? profile.roles : []), ...teacherRoles])]
+    };
+  } catch (error) {
+    console.warn(`Tidak dapat memuat role guru ${profile.teacherId}.`, error);
+    return profile;
+  }
+}
+
 function accessiblePageName(pageName) {
   if (!Object.hasOwn(views, pageName)) return "dashboard";
   return pageName === "ekskul" && !canAccessEkskul(currentProfile) ? "dashboard" : pageName;
@@ -482,9 +503,16 @@ watchAuthState(async (user) => {
   appView.hidden = true;
 
   try {
-    const profile = await getUserProfile(user);
+    let profile = await getUserProfile(user);
     if (requestId !== authRequest) return;
-    if (!profile || profile.isActive !== true || !profile.role) {
+    if (!profile || profile.isActive !== true) {
+      pendingLoginError = "Profil akun belum aktif atau belum memiliki role. Hubungi administrator sekolah.";
+      await signOutUser();
+      return;
+    }
+    profile = await loadTeacherRoles(profile);
+    if (requestId !== authRequest) return;
+    if (!profile.role && !profile.roles.length && !profile.teacherRoles?.length) {
       pendingLoginError = "Profil akun belum aktif atau belum memiliki role. Hubungi administrator sekolah.";
       await signOutUser();
       return;

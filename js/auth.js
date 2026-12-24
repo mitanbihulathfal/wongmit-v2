@@ -23,11 +23,15 @@ export function normalizeUserProfile(snapshot) {
 
   const data = snapshot.data();
   const role = typeof data.role === "string" ? data.role.trim().toLowerCase() : "";
+  const roles = Array.isArray(data.roles)
+    ? data.roles.filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean)
+    : [];
 
   return {
     uid: snapshot.id,
     displayName: typeof data.displayName === "string" ? data.displayName.trim() : "",
     role,
+    roles,
     isActive: data.isActive === true,
     teacherId: typeof data.teacherId === "string" ? data.teacherId.trim() : ""
   };
