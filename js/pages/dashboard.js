@@ -27,6 +27,14 @@ document.addEventListener("keydown", (event) => {
   state.toggle.focus();
 });
 
+function repositionDashboardQuickAccess() {
+  const state = dashboardQuickAccessState;
+  if (state && !state.menu.hidden) state.position();
+}
+
+window.addEventListener("resize", repositionDashboardQuickAccess);
+window.addEventListener("scroll", repositionDashboardQuickAccess, true);
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -223,15 +231,37 @@ export function initDashboard(profile) {
   }
 
   attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
+  const positionQuickAccessMenu = () => {
+    quickAccessMenu.style.maxHeight = "";
+    const buttonRect = quickAccessToggle.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - buttonRect.bottom;
+    const spaceAbove = buttonRect.top;
+    const menuHeight = quickAccessMenu.scrollHeight;
+    const isDropup = spaceBelow < menuHeight + 16 && spaceAbove > spaceBelow;
+    quickAccessRoot.classList.toggle("is-dropup", isDropup);
+    if (spaceAbove < menuHeight + 16 && spaceBelow < menuHeight + 16) {
+      const availableSpace = Math.max(spaceAbove, spaceBelow);
+      quickAccessMenu.style.maxHeight = `${Math.max(180, Math.min(menuHeight, availableSpace - 16))}px`;
+    }
+  };
   const closeQuickAccess = () => {
     quickAccessMenu.hidden = true;
     quickAccessToggle.setAttribute("aria-expanded", "false");
+    quickAccessMenu.style.maxHeight = "";
+    quickAccessRoot.classList.remove("is-dropup");
   };
-  dashboardQuickAccessState = { root: quickAccessRoot, toggle: quickAccessToggle, menu: quickAccessMenu, close: closeQuickAccess };
+  dashboardQuickAccessState = {
+    root: quickAccessRoot,
+    toggle: quickAccessToggle,
+    menu: quickAccessMenu,
+    close: closeQuickAccess,
+    position: positionQuickAccessMenu
+  };
   quickAccessToggle.addEventListener("click", () => {
     const isExpanded = quickAccessToggle.getAttribute("aria-expanded") === "true";
     quickAccessToggle.setAttribute("aria-expanded", String(!isExpanded));
     quickAccessMenu.hidden = isExpanded;
+    if (!isExpanded) positionQuickAccessMenu();
   });
   quickAccessMenu.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeQuickAccess));
   homeworkShortcuts.forEach((homeworkShortcut) => homeworkShortcut.addEventListener("click", (event) => {

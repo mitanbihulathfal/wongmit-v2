@@ -479,8 +479,9 @@ button { cursor: pointer; }
 .dashboard-start-chevron { flex: 0 0 auto; transition: transform .16s ease; }
 .dashboard-start-button[aria-expanded="true"] .dashboard-start-chevron { transform: rotate(180deg); }
 .dashboard-start-button strong { font-size: 13px; }
-.dashboard-quick-access-menu { background: #fff; border: 1px solid #dce4ed; border-radius: 8px; box-shadow: 0 12px 30px rgb(15 41 66 / 20%); display: grid; gap: 3px; max-width: 100%; padding: 6px; position: absolute; right: 0; top: calc(100% + 8px); width: min(240px, calc(100vw - 72px)); z-index: 20; }
+.dashboard-quick-access-menu { background: #fff; border: 1px solid #dce4ed; border-radius: 8px; box-shadow: 0 12px 30px rgb(15 41 66 / 20%); display: grid; gap: 3px; max-width: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 6px; position: absolute; right: 0; top: calc(100% + 8px); width: min(240px, calc(100vw - 72px)); z-index: 20; }
 .dashboard-quick-access-menu[hidden] { display: none; }
+.dashboard-start-wrap.is-dropup .dashboard-quick-access-menu { bottom: calc(100% + 10px); top: auto; }
 .dashboard-quick-access-menu a, .dashboard-quick-access-menu button { align-items: center; background: transparent; border: 0; border-radius: 6px; color: #33465f; display: flex; font: inherit; font-size: 12px; gap: 10px; min-height: 40px; padding: 8px 10px; text-align: left; text-decoration: none; width: 100%; }
 .dashboard-quick-access-menu a:hover, .dashboard-quick-access-menu button:hover, .dashboard-quick-access-menu a:focus-visible, .dashboard-quick-access-menu button:focus-visible { background: var(--blue-soft); color: var(--blue); outline: 0; }
 .dashboard-quick-access-menu svg { color: var(--blue); flex: 0 0 auto; }
