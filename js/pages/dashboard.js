@@ -90,6 +90,12 @@ export function renderDashboard(profile) {
   );
   const displayName = escapeHtml(profile.displayName || "Guru");
   const roles = roleLabels(profile).map((role) => `<span class="dashboard-role-badge">${escapeHtml(role)}</span>`).join("");
+  const photoDataUrl = typeof profile.photoDataUrl === "string"
+    && profile.photoDataUrl.length <= 100000
+    && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(profile.photoDataUrl)
+    ? profile.photoDataUrl
+    : "";
+  const dashboardPhoto = photoDataUrl ? `<img src="${escapeHtml(photoDataUrl)}" alt="">` : "";
   return `
     <section class="dashboard-page" aria-labelledby="dashboardTitle">
       <div class="dashboard-heading">
@@ -98,13 +104,17 @@ export function renderDashboard(profile) {
       </div>
 
       <div class="dashboard-profile-card">
-        <div class="dashboard-profile-copy">
-          <p id="dashboardGreeting" class="dashboard-greeting">Selamat Datang</p>
-          <h2>${displayName}</h2>
-          <div class="dashboard-role-list">${roles || '<span class="dashboard-role-badge">Guru</span>'}</div>
-          <div class="dashboard-profile-details">
-            <span><small>Mengajar</small><strong id="dashboardTeachingClasses">Memuat...</strong></span>
-            <span><small>Wali Kelas</small><strong id="dashboardHomeroomClasses">Memuat...</strong></span>
+        <div class="dashboard-profile-photo-watermark"${photoDataUrl ? "" : " hidden"}>${dashboardPhoto}</div>
+        <div class="dashboard-profile-identity">
+          <div class="dashboard-profile-avatar"${photoDataUrl ? "" : " hidden"}>${dashboardPhoto}</div>
+          <div class="dashboard-profile-copy">
+            <p id="dashboardGreeting" class="dashboard-greeting">Selamat Datang</p>
+            <h2>${displayName}</h2>
+            <div class="dashboard-role-list">${roles || '<span class="dashboard-role-badge">Guru</span>'}</div>
+            <div class="dashboard-profile-details">
+              <span><small>Mengajar</small><strong id="dashboardTeachingClasses">Memuat...</strong></span>
+              <span><small>Wali Kelas</small><strong id="dashboardHomeroomClasses">Memuat...</strong></span>
+            </div>
           </div>
         </div>
         <div id="dashboardQuickAccess" class="dashboard-start-wrap">

@@ -173,9 +173,15 @@
             <span id="headerDate">--</span>
             <strong id="headerTime">--:-- WIB</strong>
           </div>
-          <div class="user-summary">
+          <div id="topbarProfileMenu" class="topbar-profile-menu">
+            <button id="userProfileToggle" class="user-summary user-profile-toggle" type="button" aria-expanded="false" aria-controls="userProfileDropdown" aria-label="Buka menu profil">
             <span id="userInitial" class="user-avatar" aria-hidden="true">W</span>
             <span class="user-details"><strong id="userName">Pengguna</strong><small id="userRole">Guru</small></span>
+            </button>
+            <div id="userProfileDropdown" class="user-profile-dropdown" hidden>
+              <a href="#akun" data-page-link="akun"><span aria-hidden="true">◎</span>Pengaturan Akun</a>
+              <button id="topbarLogoutButton" type="button"><span aria-hidden="true">↪</span>Keluar</button>
+            </div>
           </div>
         </div>
       </header>

@@ -19,6 +19,7 @@ import { initSiswa, renderSiswa } from "./pages/siswa.js";
 import { initEkskul, renderEkskul } from "./pages/ekskul.js";
 import { initPenilaian, renderPenilaian } from "./pages/penilaian.js";
 import { initPustaka, renderPustaka } from "./pages/pustaka.js";
+import { initAkun, renderAkun } from "./pages/akun.js";
 import { formatRoleLabel } from "./role-label.js";
 
 const DEFAULT_APP_LOGO = "./assets/logo-aplikasi.png";
@@ -36,6 +37,7 @@ const views = {
   ekskul: { label: "Ekstrakurikuler", render: renderEkskul, init: initEkskul },
   penilaian: { label: "Nilai Harian", render: renderPenilaian, init: initPenilaian },
   pustaka: { label: "Pustaka Digital", render: renderPustaka, init: initPustaka },
+  akun: { label: "Pengaturan Akun", render: renderAkun, init: initAkun },
   pengaturan: { label: "Pengaturan", render: renderPengaturan, init: initPengaturan }
 };
 
@@ -49,6 +51,10 @@ const loginError = document.querySelector("#loginError");
 const passwordInput = document.querySelector("#password");
 const togglePasswordButton = document.querySelector("#togglePassword");
 const sidebarLogoutButton = document.querySelector("#sidebarLogoutButton");
+const topbarLogoutButton = document.querySelector("#topbarLogoutButton");
+const profileMenu = document.querySelector("#topbarProfileMenu");
+const profileMenuToggle = document.querySelector("#userProfileToggle");
+const profileMenuDropdown = document.querySelector("#userProfileDropdown");
 const sidebarToggle = document.querySelector("#sidebarToggle");
 const topbarAppName = document.querySelector("#topbarAppName");
 const appSidebar = document.querySelector("#appSidebar");
@@ -97,6 +103,43 @@ function setSidebarOpen(isOpen, { fromHistory = false } = {}) {
 
 function closeSidebar() {
   setSidebarOpen(false);
+}
+
+function closeProfileMenu({ restoreFocus = false } = {}) {
+  profileMenuDropdown.hidden = true;
+  profileMenuToggle.setAttribute("aria-expanded", "false");
+  if (restoreFocus) profileMenuToggle.focus();
+}
+
+function updateProfileSummary(profile) {
+  const displayName = profile.displayName || profile.name || "Pengguna";
+  const compactRole = formatRoleLabel(profile);
+  const photoDataUrl = typeof profile.photoDataUrl === "string"
+    && profile.photoDataUrl.length <= 100000
+    && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(profile.photoDataUrl)
+    ? profile.photoDataUrl
+    : "";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "W";
+  document.querySelector("#userName").textContent = displayName;
+  document.querySelector("#userRole").textContent = compactRole;
+  document.querySelector("#sidebarUserName").textContent = displayName;
+  document.querySelector("#sidebarUserRole").textContent = compactRole;
+  [
+    document.querySelector("#userInitial"),
+    document.querySelector("#sidebarUserInitial")
+  ].forEach((avatar) => {
+    avatar.replaceChildren();
+    avatar.title = `${displayName} · ${compactRole}`;
+    if (photoDataUrl) {
+      const image = document.createElement("img");
+      image.className = "avatar-img";
+      image.alt = "";
+      image.src = photoDataUrl;
+      avatar.append(image);
+    } else {
+      avatar.textContent = initial;
+    }
+  });
 }
 
 function updateHeaderClock() {
@@ -364,15 +407,7 @@ function showApplication(profile) {
   const ekskulNav = document.querySelector("#ekskulNav");
   if (ekskulNav) ekskulNav.hidden = !canAccessEkskul(profile);
 
-  const displayName = profile.displayName || profile.name || "Pengguna";
-  const compactRole = formatRoleLabel(profile);
-  document.querySelector("#userName").textContent = displayName;
-  document.querySelector("#userRole").textContent = compactRole;
-  document.querySelector("#userInitial").textContent = displayName.trim().charAt(0).toUpperCase() || "W";
-  document.querySelector("#userInitial").title = `${displayName} · ${compactRole}`;
-  document.querySelector("#sidebarUserName").textContent = displayName;
-  document.querySelector("#sidebarUserRole").textContent = compactRole;
-  document.querySelector("#sidebarUserInitial").textContent = displayName.trim().charAt(0).toUpperCase() || "W";
+  updateProfileSummary(profile);
 
   const className = profile.className || profile.classId || "";
   const schoolName = document.querySelector("#schoolName");
@@ -397,6 +432,12 @@ function renderPage(pageName) {
   closeSidebar();
   updateNavigationSelection();
 }
+
+window.addEventListener("wongmit:profile-updated", (event) => {
+  if (!currentProfile) return;
+  currentProfile = { ...currentProfile, ...(event.detail || {}) };
+  updateProfileSummary(currentProfile);
+});
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -440,6 +481,18 @@ sidebarToggle.addEventListener("click", () => {
   setSidebarOpen(!isOpen);
 });
 
+profileMenuToggle.addEventListener("click", () => {
+  const shouldOpen = profileMenuDropdown.hidden;
+  profileMenuDropdown.hidden = !shouldOpen;
+  profileMenuToggle.setAttribute("aria-expanded", String(shouldOpen));
+});
+
+topbarLogoutButton.addEventListener("click", () => sidebarLogoutButton.click());
+
+document.addEventListener("click", (event) => {
+  if (!profileMenu.contains(event.target)) closeProfileMenu();
+});
+
 topbarAppName.addEventListener("click", (event) => {
   event.preventDefault();
   navigateTo("dashboard");
@@ -447,7 +500,10 @@ topbarAppName.addEventListener("click", (event) => {
 
 sidebarBackdrop.addEventListener("click", closeSidebar);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeSidebar();
+  if (event.key === "Escape") {
+    closeSidebar();
+    if (!profileMenuDropdown.hidden) closeProfileMenu({ restoreFocus: true });
+  }
 });
 desktopBreakpoint.addEventListener("change", closeSidebar);
 window.addEventListener("popstate", handleHistoryNavigation);
@@ -457,6 +513,7 @@ document.addEventListener("click", (event) => {
   const pageLink = event.target.closest("[data-page-link]");
   if (!pageLink) return;
   event.preventDefault();
+  closeProfileMenu();
   navigateTo(pageLink.dataset.pageLink);
 });
 

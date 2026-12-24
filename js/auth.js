@@ -30,10 +30,17 @@ export function normalizeUserProfile(snapshot) {
   return {
     uid: snapshot.id,
     displayName: typeof data.displayName === "string" ? data.displayName.trim() : "",
+    username: typeof data.username === "string" ? data.username.trim() : "",
     role,
     roles,
     isActive: data.isActive === true,
-    teacherId: typeof data.teacherId === "string" ? data.teacherId.trim() : ""
+    teacherId: typeof data.teacherId === "string" ? data.teacherId.trim() : "",
+    photoDataUrl: typeof data.photoDataUrl === "string" ? data.photoDataUrl : "",
+    birthPlace: typeof data.birthPlace === "string" ? data.birthPlace : "",
+    birthDate: typeof data.birthDate === "string" ? data.birthDate : "",
+    serviceStartYear: data.serviceStartYear ?? "",
+    phone: typeof data.phone === "string" ? data.phone : "",
+    lastEducation: typeof data.lastEducation === "string" ? data.lastEducation : ""
   };
 }
 

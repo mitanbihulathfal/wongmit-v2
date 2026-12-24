@@ -24,6 +24,18 @@ function escapeHtml(value) {
   })[character]);
 }
 
+function validProfilePhoto(value) {
+  return typeof value === "string"
+    && value.length <= 100000
+    && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
+}
+
+function formatBirthDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "-";
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
+}
+
 const ROLE_OPTIONS = ["Admin", "Kepala Sekolah", "Wali Kelas", "Guru Mapel", "Guru Ekskul"];
 const GURU_IMPORT_HEADERS = ["Nama Guru", "Username", "Password", "Peran", "Status"];
 const USERNAME_PATTERN = /^[a-z0-9._-]{1,64}$/i;
@@ -109,6 +121,12 @@ function normalizeTeacher(docSnapshot) {
     status: typeof data.status === "string" ? data.status : "Aktif",
     uid: typeof data.uid === "string" ? data.uid : "",
     username: typeof data.username === "string" ? data.username : "",
+    photoDataUrl: typeof data.photoDataUrl === "string" ? data.photoDataUrl : "",
+    birthPlace: typeof data.birthPlace === "string" ? data.birthPlace : "",
+    birthDate: typeof data.birthDate === "string" ? data.birthDate : "",
+    serviceStartYear: data.serviceStartYear ?? "",
+    phone: typeof data.phone === "string" ? data.phone : "",
+    lastEducation: typeof data.lastEducation === "string" ? data.lastEducation : "",
     legacy: data.legacy && typeof data.legacy === "object" ? data.legacy : {}
   };
 }
@@ -253,6 +271,7 @@ export function initGuru(profile) {
   const importReport = document.querySelector("#guruImportReport");
   let teachers = [];
   let accountsByTeacher = new Map();
+  let expandedTeacherId = "";
   let importRows = [];
   let sortKey = "name";
   let sortDirection = "asc";
@@ -480,14 +499,36 @@ export function initGuru(profile) {
       const username = account?.username || teacher.username || teacher.legacy.username || "-";
       const roles = account?.roles?.length ? account.roles : teacher.roles;
       const role = roles.length ? roles.join(", ") : account?.role || teacher.legacy.role || "-";
+      const isExpanded = expandedTeacherId === teacher.id;
+      const photo = validProfilePhoto(teacher.photoDataUrl)
+        ? `<img class="avatar-img" src="${escapeHtml(teacher.photoDataUrl)}" alt="">`
+        : `<span aria-hidden="true">${escapeHtml(teacher.name.trim().charAt(0).toUpperCase() || "G")}</span>`;
+      const serviceYear = Number(teacher.serviceStartYear);
+      const serviceDuration = Number.isInteger(serviceYear) && serviceYear >= 1950 && serviceYear <= 2100
+        ? ` (${Math.max(0, new Date().getFullYear() - serviceYear)} tahun)`
+        : "";
+      const detailRow = `<tr id="guruDetail-${index}" class="guru-detail-row"${isExpanded ? "" : " hidden"}>
+        <td colspan="${isAdmin ? 6 : 5}">
+          <div class="guru-detail-panel">
+            <div class="guru-detail-avatar">${photo}</div>
+            <div class="guru-detail-fields">
+              <div><span>Tempat Lahir</span><strong>${escapeHtml(teacher.birthPlace || "-")}</strong></div>
+              <div><span>Tanggal Lahir</span><strong>${escapeHtml(formatBirthDate(teacher.birthDate))}</strong></div>
+              <div><span>Tahun Awal Mengabdi</span><strong>${Number.isInteger(serviceYear) && serviceYear >= 1950 && serviceYear <= 2100 ? `${serviceYear}${serviceDuration}` : "-"}</strong></div>
+              <div><span>No. HP / WhatsApp</span><strong>${escapeHtml(teacher.phone || "-")}</strong></div>
+              <div><span>Pendidikan Terakhir</span><strong>${escapeHtml(teacher.lastEducation || "-")}</strong></div>
+            </div>
+          </div>
+        </td>
+      </tr>`;
       return `<tr>
         <td class="guru-row-number" data-label="NO">${index + 1}</td>
-        <td data-label="Nama Guru"><strong>${escapeHtml(teacher.name)}</strong></td>
+        <td data-label="Nama Guru"><button class="guru-name-toggle" type="button" data-guru-detail="${escapeHtml(teacher.id)}" aria-expanded="${isExpanded}" aria-controls="guruDetail-${index}"><strong>${escapeHtml(teacher.name)}</strong><span aria-hidden="true">${isExpanded ? "⌄" : "›"}</span></button></td>
         <td data-label="Username">${escapeHtml(username)}</td>
         <td data-label="Role">${escapeHtml(roleLabel(role))}</td>
         <td data-label="Status"><span class="master-status-pill">${escapeHtml(teacher.status)}</span></td>
         ${isAdmin ? `<td data-label="Aksi" class="master-actions"><button type="button" data-guru-edit="${escapeHtml(teacher.id)}" aria-label="Edit ${escapeHtml(teacher.name)}">Edit</button><button type="button" data-guru-delete="${escapeHtml(teacher.id)}" aria-label="Hapus ${escapeHtml(teacher.name)}">Hapus</button></td>` : ""}
-      </tr>`;
+      </tr>${detailRow}`;
     }).join("");
   }
 
@@ -716,8 +757,14 @@ export function initGuru(profile) {
   });
 
   tableBody.addEventListener("click", (event) => {
+    const detailButton = event.target.closest("[data-guru-detail]");
     const editButton = event.target.closest("[data-guru-edit]");
     const deleteButton = event.target.closest("[data-guru-delete]");
+    if (detailButton) {
+      expandedTeacherId = expandedTeacherId === detailButton.dataset.guruDetail ? "" : detailButton.dataset.guruDetail;
+      renderRows();
+      return;
+    }
     if (editButton) openDialog(teachers.find((item) => item.id === editButton.dataset.guruEdit));
     if (deleteButton) deleteTeacher(deleteButton.dataset.guruDelete);
   });

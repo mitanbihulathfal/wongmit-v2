@@ -80,12 +80,65 @@
             || request.resource.data.teacherId is string);
       }
 
+      function validPersonalProfileData() {
+        return request.resource.data.get('photoDataUrl', '') is string
+          && request.resource.data.get('photoDataUrl', '').size() <= 100000
+          && request.resource.data.get('birthPlace', '') is string
+          && request.resource.data.get('birthPlace', '').size() <= 100
+          && request.resource.data.get('birthDate', '') is string
+          && request.resource.data.get('birthDate', '').size() <= 10
+          && (request.resource.data.get('birthDate', '') == ''
+            || request.resource.data.get('birthDate', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+          && (request.resource.data.get('serviceStartYear', '') == ''
+            || (request.resource.data.get('serviceStartYear', 0) is int
+              && request.resource.data.get('serviceStartYear', 0) >= 1950
+              && request.resource.data.get('serviceStartYear', 0) <= 2100))
+          && request.resource.data.get('phone', '') is string
+          && request.resource.data.get('phone', '').size() <= 40
+          && request.resource.data.get('lastEducation', '') is string
+          && request.resource.data.get('lastEducation', '').size() <= 100
+          && request.resource.data.get('updatedAt', null) == request.time;
+      }
+
+      function validSelfProfileUpdate(uid) {
+        return activeUser()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'photoDataUrl',
+            'birthPlace',
+            'birthDate',
+            'serviceStartYear',
+            'phone',
+            'lastEducation',
+            'updatedAt'
+          ])
+          && validPersonalProfileData();
+      }
+
+      function validSelfTeacherProfileUpdate(documentId) {
+        return activeUser()
+          && request.auth.uid == resource.data.get('uid', '')
+          && userProfile().data.get('teacherId', '') == documentId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'photoDataUrl',
+            'birthPlace',
+            'birthDate',
+            'serviceStartYear',
+            'phone',
+            'lastEducation',
+            'updatedAt'
+          ])
+          && validPersonalProfileData();
+      }
+
       match /users/{uid} {
         allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
         allow list: if isAdmin()
           || (isHeadmaster() && (resource.data.get('role', '') in ['Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']
             || (resource.data.get('roles', []) is list && resource.data.get('roles', []).hasAny(['Guru Ekskul', 'GuruEkskul', 'guru ekskul', 'guru_ekskul', 'Guru_Ekskul', 'GURU EKSKUL', 'GURU_EKSKUL', 'guru-ekskul', 'Guru-Ekskul', 'GURU-EKSKUL']))));
-        allow create, update: if isAdmin() && validUserProfile();
+        allow create: if isAdmin() && validUserProfile();
+        allow update: if validSelfProfileUpdate(uid)
+          || (isAdmin() && request.auth.uid != uid && validUserProfile());
         allow delete: if isAdmin();
       }
 
@@ -96,7 +149,11 @@
 
       match /teachers/{documentId} {
         allow read: if activeUser();
-        allow write: if isAdmin();
+        allow create, delete: if isAdmin();
+        allow update: if validSelfTeacherProfileUpdate(documentId)
+          || (isAdmin()
+            && request.auth.uid != resource.data.get('uid', '')
+            && userProfile().data.get('teacherId', '') != documentId);
       }
 
       match /students/{documentId} {
