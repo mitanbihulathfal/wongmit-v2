@@ -13,6 +13,19 @@ import { db } from "../firebase-init.js";
 import { roleLabels } from "../role-label.js";
 
 let dashboardHomeworkTimer = null;
+let dashboardQuickAccessState = null;
+
+document.addEventListener("click", (event) => {
+  const state = dashboardQuickAccessState;
+  if (state && !state.root.contains(event.target)) state.close();
+});
+
+document.addEventListener("keydown", (event) => {
+  const state = dashboardQuickAccessState;
+  if (event.key !== "Escape" || !state || state.menu.hidden) return;
+  state.close();
+  state.toggle.focus();
+});
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -61,8 +74,12 @@ function greetingForHour(hour) {
 }
 
 export function renderDashboard(profile) {
-  const isAdmin = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])]
-    .some((role) => String(role ?? "").trim().toLowerCase() === "admin");
+  const profileRoles = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])]
+    .map((role) => String(role ?? "").trim().toLowerCase());
+  const isAdmin = profileRoles.includes("admin");
+  const hasEkskulAccess = profileRoles.some((role) =>
+    role === "admin" || role.includes("guru") || role === "wali kelas" || role === "kepala sekolah"
+  );
   const displayName = escapeHtml(profile.displayName || "Guru");
   const roles = roleLabels(profile).map((role) => `<span class="dashboard-role-badge">${escapeHtml(role)}</span>`).join("");
   return `
@@ -82,7 +99,21 @@ export function renderDashboard(profile) {
             <span><small>Wali Kelas</small><strong id="dashboardHomeroomClasses">Memuat...</strong></span>
           </div>
         </div>
-        <a class="dashboard-start-button" href="#absensi" data-page-link="absensi"><span aria-hidden="true">◷</span><span><strong>Mulai</strong><small>Absen</small></span></a>
+        <div id="dashboardQuickAccess" class="dashboard-start-wrap">
+          <button id="dashboardQuickAccessToggle" class="dashboard-start-button" type="button" aria-expanded="false" aria-controls="dashboardQuickAccessMenu">
+            <svg class="dashboard-start-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
+            <strong>Akses Cepat</strong>
+            <svg class="dashboard-start-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="dashboardQuickAccessMenu" class="dashboard-quick-access-menu" hidden>
+            <a href="#absensi" data-page-link="absensi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg><span>Absensi</span></a>
+            <button type="button" data-homework-shortcut><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg><span>Buat PR</span></button>
+            <a href="#rekap" data-page-link="rekap"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><span>Rekap</span></a>
+            ${hasEkskulAccess ? '<a href="#ekskul" data-page-link="ekskul"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a4 4 0 0 0 4 4"/><path d="M17 6h3v2a4 4 0 0 1-4 4"/></svg><span>Ekstrakurikuler</span></a>' : ""}
+            <a href="#pustaka" data-page-link="pustaka"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13"/><path d="M3 18a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v2H3z"/></svg><span>Pustaka Digital</span></a>
+            ${isAdmin ? '<a href="#pengaturan" data-page-link="pengaturan"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 0 0-1.77.66l-.05.07h-3.2l-.04-.07a1.7 1.7 0 0 0-1.78-.66l-.08.02-1.6-2.77.06-.06A1.7 1.7 0 0 0 10 15l-.07-.04v-3.2L10 11.7a1.7 1.7 0 0 0-.34-1.88L9.6 9.76l1.6-2.77.08.02a1.7 1.7 0 0 0 1.77-.66l.05-.07h3.2l.04.07a1.7 1.7 0 0 0 1.78.66l.08-.02 1.6 2.77-.06.06A1.7 1.7 0 0 0 19.4 11l.07.04v3.2Z"/></svg><span>Pengaturan</span></a>' : ""}
+          </div>
+        </div>
       </div>
 
       <div class="dashboard-stat-grid">
@@ -109,10 +140,12 @@ export function renderDashboard(profile) {
       <p id="dashboardStatus" class="master-status" role="status" aria-live="polite"></p>
 
       <h2 class="dashboard-section-title">Akses cepat</h2>
-      <div class="quick-links${isAdmin ? "" : " quick-links--three"}">
+      <div class="quick-links${isAdmin ? " quick-links--admin" : ""}">
         <a class="quick-link" href="#absensi" data-page-link="absensi"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span><span class="quick-link-text"><strong>Absensi</strong><small>Catat kehadiran kelas</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
         <a class="quick-link" href="#" data-homework-shortcut><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></span><span class="quick-link-text"><strong>Buat PR</strong><small>Catat tugas &amp; pengingat PR</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
         <a class="quick-link" href="#rekap" data-page-link="rekap"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><span class="quick-link-text"><strong>Rekap</strong><small>Lihat ringkasan kehadiran</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
+        <a class="quick-link" href="#ekskul" data-page-link="ekskul"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a4 4 0 0 0 4 4"/><path d="M17 6h3v2a4 4 0 0 1-4 4"/></svg></span><span class="quick-link-text"><strong>Ekstrakurikuler</strong><small>Kelola kegiatan ekskul</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
+        <a class="quick-link" href="#pustaka" data-page-link="pustaka"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13"/><path d="M3 18a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v2H3z"/></svg></span><span class="quick-link-text"><strong>Pustaka Digital</strong><small>Buka katalog buku digital</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
         ${isAdmin ? '<a class="quick-link" href="#pengaturan" data-page-link="pengaturan"><span class="quick-link-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 0 0-1.77.66l-.05.07h-3.2l-.04-.07a1.7 1.7 0 0 0-1.78-.66l-.08.02-1.6-2.77.06-.06A1.7 1.7 0 0 0 10 15l-.07-.04v-3.2L10 11.7a1.7 1.7 0 0 0-.34-1.88L9.6 9.76l1.6-2.77.08.02a1.7 1.7 0 0 0 1.77-.66l.05-.07h3.2l.04.07a1.7 1.7 0 0 0 1.78.66l.08-.02 1.6 2.77-.06.06A1.7 1.7 0 0 0 19.4 11l.07.04v3.2Z"/></svg></span><span class="quick-link-text"><strong>Pengaturan</strong><small>Kelola preferensi akun</small></span><span class="quick-link-arrow" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>' : ""}
       </div>
       <section id="dashboardHomeworkFormPanel" class="dashboard-homework-editor" aria-labelledby="dashboardHomeworkFormTitle" hidden>
@@ -162,7 +195,10 @@ export function initDashboard(profile) {
   const homeworkTextInput = document.querySelector("#dashboardHomeworkText");
   const homeworkDueDateInput = document.querySelector("#dashboardHomeworkDueDate");
   const attendanceJumpCard = document.querySelector("[data-dashboard-attendance-jump]");
-  const homeworkShortcut = document.querySelector("[data-homework-shortcut]");
+  const homeworkShortcuts = [...document.querySelectorAll("[data-homework-shortcut]")];
+  const quickAccessRoot = document.querySelector("#dashboardQuickAccess");
+  const quickAccessToggle = document.querySelector("#dashboardQuickAccessToggle");
+  const quickAccessMenu = document.querySelector("#dashboardQuickAccessMenu");
   const currentUserUid = profile.uid || profile.id || "";
   let homeworkChaptersById = new Map();
   let homeworkRecords = [];
@@ -187,14 +223,26 @@ export function initDashboard(profile) {
   }
 
   attendanceJumpCard?.addEventListener("click", scrollToAttendanceList);
-  homeworkShortcut?.addEventListener("click", (event) => {
+  const closeQuickAccess = () => {
+    quickAccessMenu.hidden = true;
+    quickAccessToggle.setAttribute("aria-expanded", "false");
+  };
+  dashboardQuickAccessState = { root: quickAccessRoot, toggle: quickAccessToggle, menu: quickAccessMenu, close: closeQuickAccess };
+  quickAccessToggle.addEventListener("click", () => {
+    const isExpanded = quickAccessToggle.getAttribute("aria-expanded") === "true";
+    quickAccessToggle.setAttribute("aria-expanded", String(!isExpanded));
+    quickAccessMenu.hidden = isExpanded;
+  });
+  quickAccessMenu.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeQuickAccess));
+  homeworkShortcuts.forEach((homeworkShortcut) => homeworkShortcut.addEventListener("click", (event) => {
     event.preventDefault();
+    closeQuickAccess();
     homeworkFormPanel.hidden = false;
     homeworkFormStatus.textContent = homeworkDataReady ? "" : "Data PR sedang dimuat. Form akan siap sebentar lagi.";
     if (homeworkDataReady) populateHomeworkClassSelect();
     homeworkFormPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
     homeworkClassSelect.focus();
-  });
+  }));
   homeworkFormPanel.addEventListener("click", (event) => {
     if (event.target.closest("[data-homework-close]")) homeworkFormPanel.hidden = true;
   });

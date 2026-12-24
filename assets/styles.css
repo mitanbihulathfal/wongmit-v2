@@ -460,9 +460,10 @@ button { cursor: pointer; }
 .dashboard-academic > span { background: #fff; border: 1px solid #dce4ed; border-bottom: 3px solid var(--gold); border-radius: 7px; display: grid; gap: 4px; padding: 10px 12px; }
 .dashboard-academic small { color: #738096; font-size: 9px; font-weight: 700; text-transform: uppercase; }
 .dashboard-academic strong { color: var(--navy); font-size: 12px; }
-.dashboard-profile-card { background: var(--navy); border-bottom: 3px solid var(--gold); border-radius: 8px; color: #fff; display: flex; flex-direction: column; gap: 22px; margin-top: 22px; overflow: hidden; padding: 22px; position: relative; }
-.dashboard-profile-card::after { border: 1px solid rgb(198 160 75 / 35%); border-radius: 50%; content: ""; height: 210px; position: absolute; right: -85px; top: -78px; width: 210px; }
-.dashboard-profile-copy, .dashboard-start-button { position: relative; z-index: 1; }
+.dashboard-profile-card { background: var(--navy); border-bottom: 3px solid var(--gold); border-radius: 8px; color: #fff; display: flex; flex-direction: column; gap: 22px; margin-top: 22px; overflow: visible; padding: 22px; position: relative; z-index: 4; }
+.dashboard-profile-card::after { border: 1px solid rgb(198 160 75 / 35%); border-radius: 50%; content: ""; height: 210px; pointer-events: none; position: absolute; right: 0; top: 0; width: 210px; z-index: 0; }
+.dashboard-profile-copy, .dashboard-start-wrap { position: relative; z-index: 1; }
+.dashboard-start-wrap { min-width: 0; position: relative; z-index: 2; }
 .dashboard-greeting { color: #d4dfef; font-size: 11px; font-weight: 700; margin: 0 0 7px; text-transform: uppercase; }
 .dashboard-profile-copy h2 { font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; font-size: 24px; letter-spacing: 0; margin: 0; }
 .dashboard-role-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
@@ -471,12 +472,18 @@ button { cursor: pointer; }
 .dashboard-profile-details span { display: grid; gap: 3px; }
 .dashboard-profile-details small { color: #b8c8dc; font-size: 9px; font-weight: 700; text-transform: uppercase; }
 .dashboard-profile-details strong { color: #fff; font-size: 12px; line-height: 1.45; }
-.dashboard-start-button { align-items: center; background: var(--gold); border-radius: 7px; color: var(--navy); display: flex; gap: 9px; justify-content: center; min-height: 58px; padding: 9px 15px; text-decoration: none; width: 100%; }
+.dashboard-start-button { align-items: center; background: var(--gold); border: 0; border-radius: 7px; color: var(--navy); display: flex; font: inherit; gap: 9px; justify-content: center; min-height: 58px; padding: 9px 15px; width: 100%; }
 .dashboard-start-button:hover { background: #d4b769; color: var(--navy); }
-.dashboard-start-button > span:first-child { font-size: 22px; }
-.dashboard-start-button strong, .dashboard-start-button small { display: block; }
+.dashboard-start-button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.dashboard-start-icon { flex: 0 0 auto; }
+.dashboard-start-chevron { flex: 0 0 auto; transition: transform .16s ease; }
+.dashboard-start-button[aria-expanded="true"] .dashboard-start-chevron { transform: rotate(180deg); }
 .dashboard-start-button strong { font-size: 13px; }
-.dashboard-start-button small { font-size: 10px; }
+.dashboard-quick-access-menu { background: #fff; border: 1px solid #dce4ed; border-radius: 8px; box-shadow: 0 12px 30px rgb(15 41 66 / 20%); display: grid; gap: 3px; max-width: 100%; padding: 6px; position: absolute; right: 0; top: calc(100% + 8px); width: min(240px, calc(100vw - 72px)); z-index: 20; }
+.dashboard-quick-access-menu[hidden] { display: none; }
+.dashboard-quick-access-menu a, .dashboard-quick-access-menu button { align-items: center; background: transparent; border: 0; border-radius: 6px; color: #33465f; display: flex; font: inherit; font-size: 12px; gap: 10px; min-height: 40px; padding: 8px 10px; text-align: left; text-decoration: none; width: 100%; }
+.dashboard-quick-access-menu a:hover, .dashboard-quick-access-menu button:hover, .dashboard-quick-access-menu a:focus-visible, .dashboard-quick-access-menu button:focus-visible { background: var(--blue-soft); color: var(--blue); outline: 0; }
+.dashboard-quick-access-menu svg { color: var(--blue); flex: 0 0 auto; }
 .dashboard-stat-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
 .dashboard-stat-card { align-items: center; background: #fff; border: 1px solid #dce4ed; border-radius: 8px; display: flex; gap: 11px; min-height: 86px; padding: 13px; }
 .dashboard-stat-card--attendance { border-bottom: 3px solid var(--gold); }
@@ -663,15 +670,19 @@ button { cursor: pointer; }
   .welcome-band { min-height: 244px; padding: 34px 38px; }
   .welcome-band h2 { font-size: 30px; }
   .welcome-mark { display: inline-flex; }
-  .quick-links { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .quick-links--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .quick-link { border-bottom: 0; min-height: 92px; padding-right: 18px; }
+  .dashboard-start-wrap { width: 180px; }
+  .quick-links { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .quick-link { border-bottom: 0; grid-column: span 2; min-height: 92px; padding-right: 18px; }
   .quick-link + .quick-link { border-left: 1px solid #dce4dc; padding-left: 20px; }
-  .quick-link:first-child { border-left: 0; padding-left: 0; }
+  .quick-link:nth-child(3n + 1) { border-left: 0; padding-left: 0; }
+  .quick-link:nth-child(n + 4) { border-top: 1px solid #dce4dc; }
+  .quick-links:not(.quick-links--admin) .quick-link:nth-child(4) { grid-column: 2 / span 2; }
+  .quick-links:not(.quick-links--admin) .quick-link:nth-child(5) { grid-column: 4 / span 2; }
 }
 
 @media (max-width: 767px) {
   .sidebar-toggle[aria-expanded="true"] { visibility: hidden; }
+  .dashboard-quick-access-menu { left: 0; right: 0; width: 100%; }
   .dashboard-homework-form { grid-template-columns: minmax(0, 1fr); }
   .dashboard-homework-form-wide, .dashboard-homework-form-actions, .dashboard-homework-form-status:not(:empty) { grid-column: 1; }
   .dashboard-homework-form-actions { flex-wrap: wrap; }
