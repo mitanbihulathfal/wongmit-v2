@@ -351,7 +351,7 @@ export function initGuru(profile) {
       <article class="guru-card-side guru-card-front">
         <header class="guru-card-header"><img src="${escapeHtml(schoolLogo)}" alt="Logo sekolah"><div><strong>${escapeHtml(schoolName)}</strong>${schoolSettings.address ? `<small>${escapeHtml(schoolSettings.address)}</small>` : ""}</div></header>
         <div class="guru-card-front-body"><img class="guru-card-watermark" src="${escapeHtml(schoolLogo)}" alt="" aria-hidden="true">${photo}<div class="guru-card-identity"><strong>${escapeHtml(teacher.name || "-")}</strong><span class="guru-card-role-pill">${escapeHtml(role || "-")}</span><small class="guru-card-account-id"><span>ID AKUN</span><strong>${escapeHtml(accountId)}</strong></small></div></div>
-        <footer class="guru-card-footer"><strong>${escapeHtml(appName)}</strong><span>${escapeHtml(tagline)}</span></footer>
+        <footer class="guru-card-footer"><strong>${escapeHtml(`${appName} CARD`)}</strong><span>${escapeHtml(tagline)}</span></footer>
       </article>
       <article class="guru-card-side guru-card-back">
         <img class="guru-card-watermark" src="${escapeHtml(schoolLogo)}" alt="" aria-hidden="true">
@@ -885,6 +885,29 @@ export function initGuru(profile) {
         image.onload = resolve;
         image.onerror = resolve;
       })));
+
+    const teacherName = cardPrintArea.querySelector(".guru-card-identity > strong")?.textContent || "Guru";
+    const safeName = teacherName.trim()
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "")
+      .replace(/\s+/g, "_") || "Guru";
+    const prevTitle = document.title;
+    const previousParent = cardPrintArea.parentElement;
+    const previousNextSibling = cardPrintArea.nextSibling;
+    let fallbackTimer;
+    let restored = false;
+    const restoreAfterPrint = () => {
+      if (restored) return;
+      restored = true;
+      window.clearTimeout(fallbackTimer);
+      window.removeEventListener("afterprint", restoreAfterPrint);
+      document.title = prevTitle;
+      if (previousParent) previousParent.insertBefore(cardPrintArea, previousNextSibling);
+    };
+
+    document.title = `WONG_MIT_CARD_${safeName}`;
+    document.body.append(cardPrintArea);
+    window.addEventListener("afterprint", restoreAfterPrint);
+    fallbackTimer = window.setTimeout(restoreAfterPrint, 60000);
     window.print();
   });
 
