@@ -502,7 +502,7 @@ export function initSiswa(profile) {
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      printWithDocumentLabel(`DATA SISWA · ${schoolName} · SEMESTER ${semesterValueForExport(semester)} ${academicYear || "-"}`);
+      printWithDocumentLabel(`DATA SISWA MITA ${academicYear || "-"} | WONG MIT`);
       setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
     } catch (error) {
       setStatus("PDF gagal disiapkan. Periksa koneksi dan akses Firestore.", true);

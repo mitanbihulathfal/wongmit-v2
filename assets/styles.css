@@ -825,10 +825,13 @@ button { cursor: pointer; }
   @page { margin: 12mm; }
   @page report-document {
     margin: 10mm 12mm 12mm;
+    @top-left { content: none; }
+    @top-center { content: none; }
+    @top-right { content: none; }
     @bottom-left {
       color: #475569;
       content: var(--print-doc-label, "WONG MIT · MIS Tanbihul Athfal");
-      font-family: Cambria, Georgia, serif;
+      font-family: "Cambria", serif;
       font-size: 7.5pt;
       font-style: italic;
     }
