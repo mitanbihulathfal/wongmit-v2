@@ -36,6 +36,12 @@ function formatBirthDate(value) {
   return `${day}/${month}/${year}`;
 }
 
+function validCardImage(value) {
+  return typeof value === "string"
+    && value.length <= 500000
+    && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
+}
+
 const ROLE_OPTIONS = ["Admin", "Kepala Sekolah", "Wali Kelas", "Guru Mapel", "Guru Ekskul"];
 const GURU_IMPORT_HEADERS = ["Nama Guru", "Username", "Password", "Peran", "Status"];
 const USERNAME_PATTERN = /^[a-z0-9._-]{1,64}$/i;
@@ -187,7 +193,14 @@ export function renderGuru(profile) {
         </table>
       </div>
       <p id="guruStatusMessage" class="master-status" role="status" aria-live="polite"></p>
+      <div id="guruCardPrintArea" class="guru-card-print-area" aria-hidden="true"></div>
     </section>
+
+    <dialog id="guruCardDialog" class="guru-card-dialog">
+      <div class="guru-card-dialog-header"><div><p class="page-eyebrow">KARTU IDENTITAS</p><h2>Pratinjau Kartu Guru</h2></div><button class="master-icon-button" type="button" data-guru-card-close aria-label="Tutup">×</button></div>
+      <div id="guruCardPreview" class="guru-card-preview"></div>
+      <div class="guru-card-dialog-actions"><button class="master-secondary-button" type="button" data-guru-card-close>Tutup</button><button id="guruCardPrintButton" class="master-primary-button" type="button">Download PDF / Cetak</button></div>
+    </dialog>
 
     <dialog id="guruDialog" class="master-dialog">
       <form id="guruForm" class="master-dialog-form" method="dialog">
@@ -251,6 +264,9 @@ export function initGuru(profile) {
   const statusLabel = document.querySelector("#guruStatusMessage");
   const dialog = document.querySelector("#guruDialog");
   const importDialog = document.querySelector("#guruImportDialog");
+  const cardDialog = document.querySelector("#guruCardDialog");
+  const cardPreview = document.querySelector("#guruCardPreview");
+  const cardPrintArea = document.querySelector("#guruCardPrintArea");
   const form = document.querySelector("#guruForm");
   const docIdInput = document.querySelector("#guruDocId");
   const nameInput = document.querySelector("#guruName");
@@ -271,6 +287,11 @@ export function initGuru(profile) {
   const importReport = document.querySelector("#guruImportReport");
   let teachers = [];
   let accountsByTeacher = new Map();
+  let teachingAssignments = [];
+  let classesById = new Map();
+  let subjectsById = new Map();
+  let schoolSettings = {};
+  let systemSettings = {};
   let expandedTeacherId = "";
   let importRows = [];
   let sortKey = "name";
@@ -288,6 +309,60 @@ export function initGuru(profile) {
     if (key === "status") return teacher.status;
     if (key === "name") return teacher.name;
     return teacher.id;
+  }
+
+  function teachingSummary(teacherId) {
+    const grouped = new Map();
+    teachingAssignments
+      .filter((item) => item.teacherId === teacherId && item.status !== "Nonaktif" && item.classId && item.subjectId)
+      .forEach((item) => {
+        if (!grouped.has(item.classId)) grouped.set(item.classId, new Set());
+        grouped.get(item.classId).add(subjectsById.get(item.subjectId) || item.subjectId);
+      });
+    return [...grouped.entries()]
+      .map(([classId, subjects]) => `${classesById.get(classId) || classId} [${[...subjects].sort((a, b) => a.localeCompare(b, "id")).join(" - ")}]`)
+      .sort((a, b) => a.localeCompare(b, "id", { numeric: true }))
+      .join(", ") || "-";
+  }
+
+  function cardMarkup(teacher, role, account) {
+    const schoolName = schoolSettings.name || "MIS Tanbihul Athfal";
+    const appName = systemSettings.appName || "WONG MIT";
+    const tagline = systemSettings.tagline || "Website ONline Guru MI Tanbihul Athfal";
+    const schoolLogo = validCardImage(schoolSettings.schoolLogoDataUrl)
+      ? schoolSettings.schoolLogoDataUrl
+      : "./assets/logo-sekolah.png";
+    const photo = validProfilePhoto(teacher.photoDataUrl)
+      ? `<img class="guru-card-teacher-photo" src="${escapeHtml(teacher.photoDataUrl)}" alt="">`
+      : `<span class="guru-card-teacher-photo guru-card-initial">${escapeHtml(teacher.name.trim().charAt(0).toUpperCase() || "G")}</span>`;
+    const accountId = account?.username && account.username !== "-"
+      ? account.username
+      : teacher.uid || teacher.id;
+    const birth = [teacher.birthPlace, formatBirthDate(teacher.birthDate) === "-" ? "" : formatBirthDate(teacher.birthDate)]
+      .filter(Boolean).join(", ") || "-";
+    const schoolStamp = validCardImage(schoolSettings.schoolStampDataUrl)
+      ? `<img class="guru-card-stamp" src="${escapeHtml(schoolSettings.schoolStampDataUrl)}" alt="Stempel madrasah">`
+      : "";
+    const signature = validCardImage(schoolSettings.headmasterSignatureDataUrl)
+      ? `<img class="guru-card-signature" src="${escapeHtml(schoolSettings.headmasterSignatureDataUrl)}" alt="Tanda tangan kepala madrasah">`
+      : "";
+    return `
+      <article class="guru-card-side guru-card-front">
+        <header class="guru-card-header"><img src="${escapeHtml(schoolLogo)}" alt="Logo sekolah"><div><strong>${escapeHtml(schoolName)}</strong>${schoolSettings.address ? `<small>${escapeHtml(schoolSettings.address)}</small>` : ""}</div></header>
+        <div class="guru-card-front-body">${photo}<div class="guru-card-identity"><strong>${escapeHtml(teacher.name || "-")}</strong><span>${escapeHtml(role || "-")}</span><small>ID Akun: ${escapeHtml(accountId)}</small></div></div>
+        <footer class="guru-card-footer"><strong>${escapeHtml(appName)}</strong><span>${escapeHtml(tagline)}</span></footer>
+      </article>
+      <article class="guru-card-side guru-card-back">
+        <h3>DATA KEPEGAWAIAN</h3>
+        <div class="guru-card-employment">
+          <div><span>Tempat, Tanggal Lahir</span><strong>${escapeHtml(birth)}</strong></div>
+          <div><span>Pendidikan Terakhir</span><strong>${escapeHtml(teacher.lastEducation || "-")}</strong></div>
+          <div><span>Tahun Awal Mengabdi</span><strong>${escapeHtml(teacher.serviceStartYear || "-")}</strong></div>
+          <div><span>No. HP / WhatsApp</span><strong>${escapeHtml(teacher.phone || "-")}</strong></div>
+          <div class="guru-card-teaching"><span>Tugas Mengajar (Kelas &amp; Mapel)</span><strong>${escapeHtml(teachingSummary(teacher.id))}</strong></div>
+        </div>
+        <div class="guru-card-approval"><strong>Mengetahui,<br>Kepala Madrasah</strong><div class="guru-card-approval-images">${schoolStamp}${signature}</div><strong>${escapeHtml(schoolSettings.headmasterName || schoolSettings.principalName || "-")}</strong></div>
+      </article>`;
   }
 
   function setImportProgress(current, total) {
@@ -517,7 +592,9 @@ export function initGuru(profile) {
               <div><span>Tahun Awal Mengabdi</span><strong>${Number.isInteger(serviceYear) && serviceYear >= 1950 && serviceYear <= 2100 ? `${serviceYear}${serviceDuration}` : "-"}</strong></div>
               <div><span>No. HP / WhatsApp</span><strong>${escapeHtml(teacher.phone || "-")}</strong></div>
               <div><span>Pendidikan Terakhir</span><strong>${escapeHtml(teacher.lastEducation || "-")}</strong></div>
+              <div class="guru-detail-teaching"><span>Mengajar (Kelas &amp; Mapel)</span><strong>${escapeHtml(teachingSummary(teacher.id))}</strong></div>
             </div>
+            <button class="master-secondary-button guru-card-print-trigger" type="button" data-guru-card="${escapeHtml(teacher.id)}">Cetak Kartu Guru</button>
           </div>
         </td>
       </tr>`;
@@ -535,8 +612,20 @@ export function initGuru(profile) {
   async function loadData() {
     setStatus("Memuat data guru...");
     try {
-      const teacherSnapshot = await getDocs(collection(db, "teachers"));
+      const [teacherSnapshot, assignmentSnapshot, classSnapshot, subjectSnapshot, schoolSnapshot, systemSnapshot] = await Promise.all([
+        getDocs(collection(db, "teachers")),
+        getDocs(collection(db, "teachingAssignments")),
+        getDocs(collection(db, "classes")),
+        getDocs(collection(db, "subjects")),
+        getDoc(doc(db, "settings", "school")),
+        getDoc(doc(db, "settings", "system"))
+      ]);
       teachers = teacherSnapshot.docs.map(normalizeTeacher).sort((a, b) => a.name.localeCompare(b.name));
+      teachingAssignments = assignmentSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+      classesById = new Map(classSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
+      subjectsById = new Map(subjectSnapshot.docs.map((snapshot) => [snapshot.id, snapshot.data().name || snapshot.id]));
+      schoolSettings = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
+      systemSettings = systemSnapshot.exists() ? systemSnapshot.data() : {};
 
       if (isAdmin) {
         const userSnapshot = await getDocs(collection(db, "users"));
@@ -757,9 +846,22 @@ export function initGuru(profile) {
   });
 
   tableBody.addEventListener("click", (event) => {
+    const cardButton = event.target.closest("[data-guru-card]");
     const detailButton = event.target.closest("[data-guru-detail]");
     const editButton = event.target.closest("[data-guru-edit]");
     const deleteButton = event.target.closest("[data-guru-delete]");
+    if (cardButton) {
+      const teacher = teachers.find((item) => item.id === cardButton.dataset.guruCard);
+      if (!teacher) return;
+      const account = accountForTeacher(accountsByTeacher, profile, teacher.id);
+      const roles = account?.roles?.length ? account.roles : teacher.roles;
+      const role = roles.length ? roles.join(", ") : account?.role || teacher.legacy.role || "-";
+      const markup = cardMarkup(teacher, roleLabel(role), account);
+      cardPreview.innerHTML = markup;
+      cardPrintArea.innerHTML = markup;
+      cardDialog.showModal();
+      return;
+    }
     if (detailButton) {
       expandedTeacherId = expandedTeacherId === detailButton.dataset.guruDetail ? "" : detailButton.dataset.guruDetail;
       renderRows();
@@ -767,6 +869,20 @@ export function initGuru(profile) {
     }
     if (editButton) openDialog(teachers.find((item) => item.id === editButton.dataset.guruEdit));
     if (deleteButton) deleteTeacher(deleteButton.dataset.guruDelete);
+  });
+
+  cardDialog.addEventListener("click", (event) => {
+    if (event.target === cardDialog || event.target.closest("[data-guru-card-close]")) cardDialog.close();
+  });
+  document.querySelector("#guruCardPrintButton").addEventListener("click", async () => {
+    const images = [...cardPrintArea.querySelectorAll("img")];
+    await Promise.all(images.map((image) => image.complete
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+        image.onload = resolve;
+        image.onerror = resolve;
+      })));
+    window.print();
   });
 
   loadData();

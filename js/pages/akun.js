@@ -1,6 +1,8 @@
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
@@ -104,7 +106,8 @@ export function renderAkun(profile = {}) {
           <div class="account-profile-fields">
             <label class="master-field"><span>Nama Lengkap</span><input id="accountDisplayName" type="text" readonly></label>
             <label class="master-field"><span>Username</span><input id="accountUsername" type="text" readonly></label>
-            <label class="master-field"><span>Peran / Role</span><input id="accountRole" type="text" readonly></label>
+            <label class="master-field"><span>Peran / Jabatan</span><input id="accountRole" type="text" readonly></label>
+            <label class="master-field account-teaching-field"><span>Mengajar (Kelas &amp; Mapel)</span><textarea id="accountTeachingAssignments" rows="3" readonly>-</textarea></label>
             <label class="master-field"><span>Tempat Lahir</span><input id="accountBirthPlace" type="text" maxlength="100"></label>
             <label class="master-field"><span>Tanggal Lahir</span><input id="accountBirthDate" type="date"></label>
             <label class="master-field"><span>Tahun Awal Mengabdi</span><input id="accountServiceStartYear" type="number" min="1950" max="2100"></label>
@@ -149,15 +152,39 @@ export function initAkun(profile) {
     photoPreview.innerHTML = profilePhotoMarkup(photoDataUrl, initial);
   }
 
+  function formatTeachingAssignments(assignments, classes, subjects) {
+    const classNames = new Map(classes.map((item) => [item.id, item.name || item.id]));
+    const subjectNames = new Map(subjects.map((item) => [item.id, item.name || item.id]));
+    const grouped = new Map();
+    assignments
+      .filter((item) => item.status !== "Nonaktif" && item.classId && item.subjectId)
+      .forEach((item) => {
+        const classId = item.classId;
+        if (!grouped.has(classId)) grouped.set(classId, new Set());
+        grouped.get(classId).add(subjectNames.get(item.subjectId) || item.subjectId);
+      });
+    return [...grouped.entries()]
+      .map(([classId, names]) => `${classNames.get(classId) || classId} [${[...names].sort((a, b) => a.localeCompare(b, "id")).join(" - ")}]`)
+      .sort((a, b) => a.localeCompare(b, "id", { numeric: true }))
+      .join(", ") || "-";
+  }
+
   async function loadProfileData() {
     try {
-      const userSnapshot = await getDoc(doc(db, "users", profile.uid));
+      const [userSnapshot, teacherSnapshot, assignmentSnapshot, classSnapshot, subjectSnapshot] = await Promise.all([
+        getDoc(doc(db, "users", profile.uid)),
+        profile.teacherId ? getDoc(doc(db, "teachers", profile.teacherId)) : Promise.resolve(null),
+        getDocs(collection(db, "teachingAssignments")),
+        getDocs(collection(db, "classes")),
+        getDocs(collection(db, "subjects"))
+      ]);
       const userData = userSnapshot.exists() ? userSnapshot.data() : {};
-      let teacherData = {};
-      if (profile.teacherId) {
-        const teacherSnapshot = await getDoc(doc(db, "teachers", profile.teacherId));
-        if (teacherSnapshot.exists()) teacherData = teacherSnapshot.data();
-      }
+      const teacherData = teacherSnapshot?.exists() ? teacherSnapshot.data() : {};
+      const assignments = assignmentSnapshot.docs
+        .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }))
+        .filter((item) => item.teacherId === profile.teacherId || item.teacherId === profile.uid);
+      const classes = classSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+      const subjects = subjectSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
       const valueFor = (key) => userData[key] ?? teacherData[key] ?? profile[key] ?? "";
       photoDataUrl = isProfilePhoto(userData.photoDataUrl)
         ? userData.photoDataUrl
@@ -167,6 +194,7 @@ export function initAkun(profile) {
       fields.serviceStartYear.value = valueFor("serviceStartYear");
       fields.phone.value = valueFor("phone");
       fields.lastEducation.value = valueFor("lastEducation");
+      document.querySelector("#accountTeachingAssignments").value = formatTeachingAssignments(assignments, classes, subjects);
       renderPhoto();
     } catch (error) {
       setStatus("Biodata gagal dimuat. Periksa koneksi dan akses Firestore.", true);

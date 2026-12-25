@@ -140,9 +140,22 @@ export function renderPengaturan(profile) {
             <div class="settings-card-header"><span aria-hidden="true">⌂</span><div><h2>Sekolah</h2><p>Identitas resmi dan logo lokal madrasah.</p></div></div>
             <form id="schoolSettingsForm" class="settings-form">
               <div class="settings-logo-upload"><img id="schoolLogoPreview" src="${DEFAULT_SCHOOL_LOGO}" alt="Pratinjau logo sekolah"><div><label class="master-field"><span>Logo Sekolah</span><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" ${isAdmin ? "" : "disabled"}></label><button id="schoolLogoResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset ke Default</button></div></div>
+              <label class="master-field"><span>Alamat Lengkap Sekolah</span><textarea id="schoolAddress" name="address" rows="2" maxlength="300" ${isAdmin ? "" : "readonly"}></textarea></label>
               <label class="master-field"><span>Nama Madrasah</span><input id="schoolName" name="schoolName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
-              <label class="master-field"><span>Kepala Madrasah</span><input id="principalName" name="principalName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
+              <label class="master-field"><span>Nama Kepala Madrasah</span><input id="headmasterName" name="headmasterName" type="text" maxlength="120" ${isAdmin ? "" : "readonly"}></label>
               <label class="master-field"><span>NIP Kepala Madrasah</span><input id="principalNip" name="principalNip" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
+              <div class="settings-school-authentication-grid">
+                <div class="settings-school-image-upload">
+                  <div><strong>TTD Kepala Madrasah</strong><img id="headmasterSignaturePreview" class="settings-school-auth-preview" alt="Pratinjau TTD kepala madrasah" hidden></div>
+                  <label class="master-field"><span>Upload TTD</span><input id="headmasterSignatureFile" type="file" accept="image/png,image/jpeg,image/webp" ${isAdmin ? "" : "disabled"}></label>
+                  <button id="headmasterSignatureResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset</button>
+                </div>
+                <div class="settings-school-image-upload">
+                  <div><strong>Stempel Madrasah</strong><img id="schoolStampPreview" class="settings-school-auth-preview" alt="Pratinjau stempel madrasah" hidden></div>
+                  <label class="master-field"><span>Upload Stempel</span><input id="schoolStampFile" type="file" accept="image/png,image/jpeg,image/webp" ${isAdmin ? "" : "disabled"}></label>
+                  <button id="schoolStampResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset</button>
+                </div>
+              </div>
               ${isAdmin ? '<p id="schoolFormStatus" class="settings-form-status" role="status" aria-live="polite"></p><button id="schoolSaveButton" class="master-primary-button" type="submit">Simpan Identitas</button>' : ""}
             </form>
           </article>
@@ -186,11 +199,18 @@ export function initPengaturan(profile) {
   const academicSemesterInput = document.querySelector("#academicSemester");
   const academicHolidayInputs = [...document.querySelectorAll("#academicHolidays input")];
   const schoolNameInput = document.querySelector("#schoolName");
-  const principalNameInput = document.querySelector("#principalName");
+  const schoolAddressInput = document.querySelector("#schoolAddress");
+  const headmasterNameInput = document.querySelector("#headmasterName");
   const principalNipInput = document.querySelector("#principalNip");
   const schoolLogoFile = document.querySelector("#schoolLogoFile");
   const schoolLogoPreview = document.querySelector("#schoolLogoPreview");
   const schoolLogoResetButton = document.querySelector("#schoolLogoResetButton");
+  const headmasterSignatureFile = document.querySelector("#headmasterSignatureFile");
+  const headmasterSignaturePreview = document.querySelector("#headmasterSignaturePreview");
+  const headmasterSignatureResetButton = document.querySelector("#headmasterSignatureResetButton");
+  const schoolStampFile = document.querySelector("#schoolStampFile");
+  const schoolStampPreview = document.querySelector("#schoolStampPreview");
+  const schoolStampResetButton = document.querySelector("#schoolStampResetButton");
   const appLogoFile = document.querySelector("#appLogoFile");
   const appLogoPreview = document.querySelector("#appLogoPreview");
   const appLogoResetButton = document.querySelector("#appLogoResetButton");
@@ -241,11 +261,15 @@ export function initPengaturan(profile) {
   let schoolSettings = {};
   let systemSettings = {};
   let schoolLogoDataUrl = "";
+  let headmasterSignatureDataUrl = "";
+  let schoolStampDataUrl = "";
   let appLogoDataUrl = "";
   let faviconDataUrl = "";
 
   function updateImagePreview(element, dataUrl, defaultUrl) {
-    if (element) element.src = dataUrl || defaultUrl;
+    if (!element) return;
+    element.src = dataUrl || defaultUrl;
+    element.hidden = !dataUrl && !defaultUrl;
   }
 
   function bindImageUpload(input, preview, maxDimension, onChange, formStatus) {
@@ -265,6 +289,8 @@ export function initPengaturan(profile) {
   }
 
   bindImageUpload(schoolLogoFile, schoolLogoPreview, 256, (value) => { schoolLogoDataUrl = value; }, schoolFormStatus);
+  bindImageUpload(headmasterSignatureFile, headmasterSignaturePreview, 512, (value) => { headmasterSignatureDataUrl = value; }, schoolFormStatus);
+  bindImageUpload(schoolStampFile, schoolStampPreview, 512, (value) => { schoolStampDataUrl = value; }, schoolFormStatus);
   bindImageUpload(appLogoFile, appLogoPreview, 256, (value) => { appLogoDataUrl = value; }, systemFormStatus);
   bindImageUpload(faviconFile, faviconPreview, 64, (value) => { faviconDataUrl = value; }, systemFormStatus);
   schoolLogoResetButton?.addEventListener("click", () => {
@@ -272,6 +298,18 @@ export function initPengaturan(profile) {
     schoolLogoFile.value = "";
     updateImagePreview(schoolLogoPreview, "", DEFAULT_SCHOOL_LOGO);
     setFormStatus(schoolFormStatus, "Logo sekolah akan kembali ke default setelah disimpan.");
+  });
+  headmasterSignatureResetButton?.addEventListener("click", () => {
+    headmasterSignatureDataUrl = "";
+    headmasterSignatureFile.value = "";
+    updateImagePreview(headmasterSignaturePreview, "", "");
+    setFormStatus(schoolFormStatus, "TTD akan dihapus setelah disimpan.");
+  });
+  schoolStampResetButton?.addEventListener("click", () => {
+    schoolStampDataUrl = "";
+    schoolStampFile.value = "";
+    updateImagePreview(schoolStampPreview, "", "");
+    setFormStatus(schoolFormStatus, "Stempel akan dihapus setelah disimpan.");
   });
   appLogoResetButton?.addEventListener("click", () => {
     appLogoDataUrl = "";
@@ -306,7 +344,7 @@ export function initPengaturan(profile) {
   function updateMenuSummaries(academic = {}, school = {}, system = {}) {
     const holidays = Array.isArray(academic.holidays) ? academic.holidays : String(academic.holidays || "").split(",").filter(Boolean);
     document.querySelector("#settingsAcademicSummary").textContent = `${academic.academicYear || "Tahun ajaran belum diatur"} · Semester ${academic.semester || "Ganjil"} · ${holidays.length} hari libur`;
-    document.querySelector("#settingsSchoolSummary").textContent = `${school.name || "Nama madrasah belum diatur"} · ${school.principalName || "Kepala madrasah belum diatur"}`;
+    document.querySelector("#settingsSchoolSummary").textContent = `${school.name || "Nama madrasah belum diatur"} · ${school.headmasterName || school.principalName || "Kepala madrasah belum diatur"}`;
     document.querySelector("#settingsSystemSummary").textContent = `${system.appName || "WONG MIT"} · ${system.tagline || "Sistem Informasi Madrasah"} · v${system.version || "2.0"} · Maintenance ${system.maintenanceMode ? "Aktif" : "Nonaktif"}`;
   }
 
@@ -332,12 +370,17 @@ export function initPengaturan(profile) {
         : String(academic.holidays || "").split(",").map((item) => item.trim()).filter(Boolean);
       academicHolidayInputs.forEach((input) => { input.checked = holidays.includes(input.value); });
       schoolNameInput.value = school.name || "";
-      principalNameInput.value = school.principalName || "";
+      schoolAddressInput.value = school.address || "";
+      headmasterNameInput.value = school.headmasterName || school.principalName || "";
       principalNipInput.value = school.principalNip || "";
       schoolLogoDataUrl = school.schoolLogoDataUrl || "";
+      headmasterSignatureDataUrl = school.headmasterSignatureDataUrl || "";
+      schoolStampDataUrl = school.schoolStampDataUrl || "";
       appLogoDataUrl = system.appLogoDataUrl || "";
       faviconDataUrl = system.faviconDataUrl || "";
       updateImagePreview(schoolLogoPreview, schoolLogoDataUrl, DEFAULT_SCHOOL_LOGO);
+      updateImagePreview(headmasterSignaturePreview, headmasterSignatureDataUrl, "");
+      updateImagePreview(schoolStampPreview, schoolStampDataUrl, "");
       updateImagePreview(appLogoPreview, appLogoDataUrl, DEFAULT_APP_LOGO);
       updateImagePreview(faviconPreview, faviconDataUrl, DEFAULT_FAVICON);
       systemAppNameInput.value = system.appName || "WONG MIT";
@@ -791,9 +834,13 @@ export function initPengaturan(profile) {
     setFormStatus(schoolFormStatus, "Menyimpan identitas madrasah...");
     const school = {
       name,
-      principalName: document.querySelector("#schoolSettingsForm #principalName")?.value.trim() || "",
+      address: schoolAddressInput.value.trim(),
+      headmasterName: headmasterNameInput.value.trim(),
+      principalName: headmasterNameInput.value.trim(),
       principalNip: document.querySelector("#schoolSettingsForm #principalNip")?.value.trim() || "",
-      schoolLogoDataUrl
+      schoolLogoDataUrl,
+      headmasterSignatureDataUrl,
+      schoolStampDataUrl
     };
     try {
       await setDoc(doc(db, "settings", "school"), { ...school, updatedAt: serverTimestamp() }, { merge: true });

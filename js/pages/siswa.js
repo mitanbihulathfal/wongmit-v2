@@ -60,6 +60,7 @@ async function fetchLogoBuffer(url) {
 async function createProfessionalWorkbook({
   title,
   schoolName,
+  schoolAddress,
   periodLabel,
   meta,
   headers,
@@ -79,16 +80,17 @@ async function createProfessionalWorkbook({
   sheet.mergeCells(2, 3, 2, columnCount);
   sheet.mergeCells(3, 3, 3, columnCount);
   sheet.getCell("C1").value = title;
-  sheet.getCell("C2").value = schoolName;
+  sheet.getCell("C2").value = [schoolName, schoolAddress].filter(Boolean).join("\n");
   sheet.getCell("C3").value = periodLabel;
   ["C1", "C2", "C3"].forEach((address) => {
     sheet.getCell(address).alignment = { horizontal: "center", vertical: "middle" };
   });
   sheet.getCell("C1").font = { name: "Calibri", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
   sheet.getCell("C2").font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C2").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   sheet.getCell("C3").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
   sheet.getRow(1).height = 25;
-  sheet.getRow(2).height = 25;
+  sheet.getRow(2).height = schoolAddress ? 38 : 25;
   sheet.getRow(3).height = 25;
   sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
@@ -417,6 +419,7 @@ export function initSiswa(profile) {
       const output = await createProfessionalWorkbook({
         title: "DATA SISWA",
         schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
+        schoolAddress: schoolData.address || "",
         periodLabel: `TAHUN AJARAN ${academicYear || "-"}`,
         meta: {
           "Kelas": selectedClass,
@@ -461,7 +464,7 @@ export function initSiswa(profile) {
         minute: "2-digit"
       }).replace(" pukul ", ", ") + " WIB";
       printArea.innerHTML = `
-        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
+        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2>${schoolData.address ? `<p class="print-school-address">${escapeHtml(schoolData.address)}</p>` : ""}<p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
         <div class="siswa-print-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Semester :</strong> ${escapeHtml(semester || "-")}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Didownload oleh :</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
         <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
       const logo = printArea.querySelector("img");

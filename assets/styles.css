@@ -258,6 +258,58 @@ button { cursor: pointer; }
 .account-profile-fields input[readonly] { background: #f5f7fa; color: #718096; }
 .account-card > .master-primary-button { margin-top: 8px; }
 .account-card .settings-form-status { min-height: 18px; }
+.account-card .settings-form-status:empty { display: none; }
+.account-profile-fields .account-teaching-field { grid-column: 1 / -1; }
+.account-profile-fields textarea { background: #f5f7fa; border: 1px solid #d1dae5; border-radius: 6px; color: #718096; font: inherit; font-size: 13px; min-height: 72px; padding: 9px 11px; resize: vertical; width: 100%; }
+.settings-school-authentication-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-school-image-upload { align-items: end; background: #f8fafc; border: 1px solid #dce4ed; border-radius: 7px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
+.settings-school-image-upload > div { align-items: center; display: flex; gap: 10px; grid-column: 1 / -1; justify-content: space-between; }
+.settings-school-image-upload > div > strong { color: #34465c; font-size: 12px; }
+.settings-school-image-upload .master-field { grid-column: 1 / -1; }
+.settings-school-auth-preview { background: #fff; border: 1px solid #dce4ed; border-radius: 5px; height: 54px; max-width: 140px; object-fit: contain; padding: 3px; }
+.settings-school-auth-preview[hidden] { display: none; }
+.guru-detail-panel { align-items: center; display: flex; flex-wrap: wrap; }
+.guru-detail-teaching { grid-column: 1 / -1; }
+.guru-card-print-trigger { flex: 0 0 auto; }
+.guru-card-dialog { background: #f8fafc; border: 1px solid #dce4ed; border-radius: 12px; box-shadow: 0 24px 70px rgb(15 41 66 / 28%); max-height: min(90vh, 760px); max-width: min(960px, 96vw); overflow: auto; padding: 20px; width: max-content; }
+.guru-card-dialog::backdrop { background: rgb(8 18 33 / 62%); }
+.guru-card-dialog-header, .guru-card-dialog-actions { align-items: center; display: flex; gap: 14px; justify-content: space-between; }
+.guru-card-dialog-header { margin-bottom: 16px; }
+.guru-card-dialog-header h2 { color: var(--ink); font-size: 19px; margin: 0; }
+.guru-card-preview { display: grid; gap: 14px; grid-template-columns: repeat(2, 85.6mm); max-width: 100%; overflow-x: auto; padding: 3px; }
+.guru-card-dialog-actions { justify-content: flex-end; margin-top: 17px; }
+.guru-card-side { background: #fff; border: 1px solid #d4dae2; border-radius: 4px; box-shadow: 0 6px 20px rgb(15 41 66 / 14%); box-sizing: border-box; color: #152b45; height: 53.98mm; overflow: hidden; position: relative; width: 85.6mm; }
+.guru-card-front { display: flex; flex-direction: column; }
+.guru-card-header { align-items: center; background: #102d4d; color: #fff; display: flex; gap: 8px; min-height: 14mm; padding: 2mm 3mm; }
+.guru-card-header img { background: #fff; border-radius: 50%; flex: 0 0 10mm; height: 10mm; object-fit: contain; padding: 1mm; width: 10mm; }
+.guru-card-header > div { display: grid; gap: 1mm; min-width: 0; }
+.guru-card-header strong { font-size: 8pt; line-height: 1.15; }
+.guru-card-header small { font-size: 5.2pt; line-height: 1.15; }
+.guru-card-front-body { align-items: center; display: flex; flex: 1 1 auto; gap: 3mm; min-height: 0; padding: 2mm 4mm; }
+.guru-card-teacher-photo { align-items: center; background: #e8edf3; border: .6mm solid #c6a04b; border-radius: 2mm; color: #173a60; display: flex; flex: 0 0 19mm; font-size: 18pt; font-weight: 800; height: 23mm; justify-content: center; object-fit: cover; overflow: hidden; width: 19mm; }
+.guru-card-initial { border-radius: 50%; }
+.guru-card-identity { display: grid; gap: 1.5mm; min-width: 0; }
+.guru-card-identity > strong { color: #102d4d; font-size: 9pt; line-height: 1.15; overflow-wrap: anywhere; }
+.guru-card-identity > span { color: #52657a; font-size: 6.5pt; }
+.guru-card-identity > small { color: #6e7b8b; font-size: 5.5pt; }
+.guru-card-footer { align-items: center; background: #102d4d; border-top: .7mm solid #c6a04b; color: #fff; display: flex; gap: 2mm; justify-content: space-between; min-height: 8mm; padding: 1mm 3mm; }
+.guru-card-footer strong { color: #f2d995; flex: 0 0 auto; font-size: 6pt; }
+.guru-card-footer span { font-size: 5pt; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.guru-card-back { background: linear-gradient(145deg, #fff 0%, #f5f7fa 100%); padding: 3mm; }
+.guru-card-back h3 { border-bottom: .5mm solid #c6a04b; color: #102d4d; font-size: 7pt; letter-spacing: .08em; margin: 0 0 2mm; padding-bottom: 1.2mm; }
+.guru-card-employment { display: grid; gap: 1.3mm 3mm; grid-template-columns: 1fr 1fr; max-width: 100%; padding-right: 25mm; }
+.guru-card-employment > div { display: grid; gap: .4mm; min-width: 0; }
+.guru-card-employment span { color: #788596; font-size: 4.8pt; }
+.guru-card-employment strong { color: #243b55; font-size: 5.6pt; line-height: 1.12; overflow-wrap: anywhere; }
+.guru-card-employment .guru-card-teaching { grid-column: 1 / -1; }
+.guru-card-approval { align-items: center; bottom: 3mm; display: flex; flex-direction: column; gap: 1mm; position: absolute; right: 3mm; text-align: center; width: 24mm; }
+.guru-card-approval > strong { color: #34465c; font-size: 4.8pt; line-height: 1.15; }
+.guru-card-approval-images { align-items: center; display: flex; height: 11mm; justify-content: center; position: relative; width: 22mm; }
+.guru-card-stamp, .guru-card-signature { max-height: 10mm; max-width: 15mm; object-fit: contain; }
+.guru-card-signature { margin-left: -3mm; }
+.guru-card-print-area { display: none; }
+.guru-card-print-area .guru-card-side + .guru-card-side { margin-top: 0; }
+.print-school-address { font-size: 8pt !important; font-weight: 400; }
 .master-empty { color: #7a8798 !important; padding: 30px 14px !important; text-align: center; }
 .master-status-pill { background: var(--blue-soft); border: 1px solid rgb(40 92 168 / 20%); border-radius: 999px; color: var(--blue); display: inline-block; font-size: 11px; font-weight: 700; padding: 4px 9px; }
 .master-actions { display: flex; gap: 7px; }
@@ -737,6 +789,12 @@ button { cursor: pointer; }
   .guru-detail-panel { align-items: flex-start; }
   .guru-detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guru-detail-row > td { padding: 12px !important; }
+  .guru-card-dialog { max-width: 96vw; padding: 14px; width: 96vw; }
+  .guru-card-preview { grid-template-columns: repeat(2, 85.6mm); }
+  .guru-card-dialog-actions { flex-wrap: wrap; }
+  .settings-school-authentication-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-school-image-upload { grid-template-columns: minmax(0, 1fr); }
+  .settings-school-image-upload .master-secondary-button { justify-self: start; }
   .account-card { padding: 15px; }
   .dashboard-homework-form { grid-template-columns: minmax(0, 1fr); }
   .dashboard-homework-form-wide, .dashboard-homework-form-actions, .dashboard-homework-form-status:not(:empty) { grid-column: 1; }
@@ -772,6 +830,16 @@ button { cursor: pointer; }
   .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even), .ekskul-print-area tbody tr:nth-child(even) { background: #EEF3FA !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .siswa-print-area thead, .rekap-print-area thead, .ekskul-print-area thead { display: table-header-group; }
   .siswa-print-area tr, .rekap-print-area tr, .ekskul-print-area tr { break-inside: avoid; }
+}
+
+@media print {
+  @page guru-card-page { size: 85.6mm 53.98mm; margin: 0; }
+  body * { visibility: hidden !important; }
+  .guru-card-print-area, .guru-card-print-area * { visibility: visible !important; }
+  .guru-card-print-area { display: block !important; inset: 0; position: absolute; }
+  .guru-card-print-area .guru-card-side { border: 0; border-radius: 0; box-shadow: none; height: 53.98mm; margin: 0; page: guru-card-page; page-break-after: always; break-after: page; width: 85.6mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .guru-card-print-area .guru-card-side:last-child { page-break-after: auto; break-after: auto; }
+  .guru-card-header, .guru-card-footer { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 @media (prefers-reduced-motion: reduce) {
