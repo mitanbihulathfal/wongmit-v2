@@ -319,7 +319,7 @@ button { cursor: pointer; }
 .guru-card-approval > strong:last-child { position: relative; z-index: 4; }
 .guru-card-back-footer { align-items: center; background: #0a1d37; border-top: .5mm solid #d4af37; bottom: 0; color: #f8f7f2; display: flex; font-size: 3.8pt; height: 5.5mm; justify-content: center; left: 0; letter-spacing: 0; overflow: hidden; padding: 0 1mm; position: absolute; right: 0; white-space: nowrap; z-index: 2; }
 .guru-card-print-area { display: none; }
-.print-school-address { font-size: 8pt !important; font-weight: 400; }
+.print-school-address { font-size: 9pt; font-weight: 700; }
 .master-empty { color: #7a8798 !important; padding: 30px 14px !important; text-align: center; }
 .master-status-pill { background: var(--blue-soft); border: 1px solid rgb(40 92 168 / 20%); border-radius: 999px; color: var(--blue); display: inline-block; font-size: 11px; font-weight: 700; padding: 4px 9px; }
 .master-actions { display: flex; gap: 7px; }
@@ -529,7 +529,6 @@ button { cursor: pointer; }
 .ekskul-recap-table-wrap { margin-top: 12px; }
 .ekskul-recap-table { min-width: 820px; }
 .ekskul-recap-table th:nth-child(n+5), .ekskul-recap-table td:nth-child(n+5) { text-align: center; }
-.ekskul-print-meta { display: grid; gap: 5px 24px; grid-template-columns: 1fr 1fr; margin: 10px 0 12px; }
 .settings-promotion-filters { align-items: end; display: grid; gap: 10px; grid-template-columns: minmax(0, 1.5fr) minmax(150px, .8fr); margin: 12px 0; }
 .settings-promotion-filters label { color: #66768a; display: grid; font-size: 10px; font-weight: 700; gap: 5px; }
 .settings-promotion-filters input, .settings-promotion-filters select { background: #fff; border: 1px solid #d5deea; border-radius: 5px; color: var(--ink); min-height: 36px; min-width: 0; padding: 7px 9px; width: 100%; }
@@ -826,30 +825,34 @@ button { cursor: pointer; }
   @page { margin: 12mm; }
   body * { visibility: hidden !important; }
   .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area *, .ekskul-print-area, .ekskul-print-area * { visibility: visible !important; }
-  .siswa-print-area, .rekap-print-area, .ekskul-print-area { display: block !important; left: 0; position: absolute; top: 0; width: 100%; color: #111827; font-family: Arial, sans-serif; }
-  .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead, .ekskul-print-area .print-letterhead { align-items: center; border-bottom: 3px double #0F2942; display: grid; grid-template-columns: 58px 1fr; gap: 14px; justify-items: center; margin: 0 0 12px; padding: 0 0 10px; text-align: center; }
-  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img, .ekskul-print-area .print-letterhead img { background: transparent; border: 0; height: 58px; object-fit: contain; outline: 0; width: 58px; }
-  .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p, .ekskul-print-area h1, .ekskul-print-area h2, .ekskul-print-area p { margin: 2px 0; }
-  .siswa-print-area h1, .rekap-print-area h1, .ekskul-print-area h1 { color: #1E3A5F; font-size: 14pt; }
-  .siswa-print-area h2, .rekap-print-area h2, .ekskul-print-area h2 { font-size: 12pt; }
-  .siswa-print-area .print-letterhead p, .rekap-print-area .print-letterhead p, .ekskul-print-area .print-letterhead p { font-size: 10pt; }
-  .siswa-print-meta, .rekap-print-meta, .ekskul-print-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 24px; margin: 10px 0 12px; font-size: 9pt; }
-  .siswa-print-area table, .rekap-print-area table, .ekskul-print-area table { border-collapse: collapse; font-size: 9pt; width: 100%; }
-  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td, .ekskul-print-area th, .ekskul-print-area td { border: 1px solid #334155; padding: 4px 5px; text-align: left; }
-  .siswa-print-area th, .rekap-print-area th, .ekskul-print-area th { background: #1E3A5F !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even), .ekskul-print-area tbody tr:nth-child(even) { background: #EEF3FA !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .siswa-print-area thead, .rekap-print-area thead, .ekskul-print-area thead { display: table-header-group; }
-  .siswa-print-area tr, .rekap-print-area tr, .ekskul-print-area tr { break-inside: avoid; }
+  .siswa-print-area, .rekap-print-area, .ekskul-print-area { color: #111827; display: block !important; font-family: Cambria, Georgia, serif; left: 0; position: absolute; top: 0; width: 100%; }
+  .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead, .ekskul-print-area .print-letterhead, .assessment-print-area .print-letterhead { align-items: center; display: grid; font-family: Cambria, Georgia, serif; gap: 0 12px; grid-template-columns: 64px minmax(0, 1fr); margin: 0 0 10px; text-align: center; }
+  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img, .ekskul-print-area .print-letterhead img, .assessment-print-area .print-letterhead img { background: transparent; border: 0; grid-column: 1; grid-row: 1; height: 60px; object-fit: contain; outline: 0; width: 60px; }
+  .print-letterhead-content { display: grid; gap: 2px; grid-column: 2; text-align: center; }
+  .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p, .ekskul-print-area h1, .ekskul-print-area h2, .ekskul-print-area p, .assessment-print-area h1, .assessment-print-area h2, .assessment-print-area p { margin: 0; }
+  .siswa-print-area h1, .rekap-print-area h1, .ekskul-print-area h1, .assessment-print-area h1 { color: #1E3A5F; font-size: 14pt; }
+  .siswa-print-area h2, .rekap-print-area h2, .ekskul-print-area h2, .assessment-print-area h2 { color: #1E3A5F; font-size: 12pt; }
+  .print-academic-line { color: #1E3A5F; font-size: 10pt; font-weight: 700; }
+  .siswa-print-area .print-school-address, .rekap-print-area .print-school-address, .ekskul-print-area .print-school-address, .assessment-print-area .print-school-address { background: #D9D2B0; color: #1E3A5F; font-size: 9pt; font-weight: 700; padding: 3px 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-export-meta { display: grid; font-family: Cambria, Georgia, serif; font-size: 10pt; gap: 4px 24px; grid-template-columns: 1fr 1fr; margin: 8px 0 4px; }
+  .print-export-meta strong { font-weight: 700; }
+  .rekap-exported-by { font-family: Cambria, Georgia, serif; font-size: 10pt; font-style: italic; margin: 2px 0 6px !important; }
+  .siswa-print-area table, .rekap-print-area table, .ekskul-print-area table, .assessment-print-area table { border-collapse: collapse; font-family: Cambria, Georgia, serif; font-size: 9pt; width: 100%; }
+  .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td, .ekskul-print-area th, .ekskul-print-area td, .assessment-print-area th, .assessment-print-area td { border: 1px solid #334155; padding: 4px 5px; text-align: left; }
+  .siswa-print-area th, .rekap-print-area th, .ekskul-print-area th, .assessment-print-area th { background: #1E3A5F !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area tbody tr:nth-child(even), .rekap-print-area tbody tr:nth-child(even), .ekskul-print-area tbody tr:nth-child(even), .assessment-print-area tbody tr:nth-child(even) { background: #EEF3FA !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area thead, .rekap-print-area thead, .ekskul-print-area thead, .assessment-print-area thead { display: table-header-group; }
+  .siswa-print-area tr, .rekap-print-area tr, .ekskul-print-area tr, .assessment-print-area tr { break-inside: avoid; }
 }
 
 @media print {
   @page guru-card-page { size: 190mm 65mm; margin: 0; }
-  html, body { display: block !important; height: auto !important; margin: 0 !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
-  body * { visibility: hidden !important; }
-  body > *:not(#guruCardPrintArea) { display: none !important; }
-  .guru-card-print-area, .guru-card-print-area * { visibility: visible !important; }
-  .guru-card-print-area { align-items: flex-start; break-inside: avoid; box-sizing: border-box; display: flex !important; gap: 6mm; height: 65mm; justify-content: center; left: 0; margin: 0 auto; page: guru-card-page; page-break-inside: avoid; padding-top: 6mm; position: absolute; right: 0; top: 0; width: 190mm; }
-  .guru-card-print-area .guru-card-side { border: .5pt dashed #cbd5e1; border-radius: 0; break-inside: avoid; box-shadow: none; flex: 0 0 85.6mm; height: 53.98mm; margin: 0; page-break-after: auto; page-break-inside: avoid; break-after: auto; width: 85.6mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html:has(body.printing-guru-card), body.printing-guru-card { display: block !important; height: auto !important; margin: 0 !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+  body.printing-guru-card * { visibility: hidden !important; }
+  body.printing-guru-card > *:not(#guruCardPrintArea) { display: none !important; }
+  body.printing-guru-card .guru-card-print-area, body.printing-guru-card .guru-card-print-area * { visibility: visible !important; }
+  body.printing-guru-card .guru-card-print-area { align-items: flex-start; break-inside: avoid; box-sizing: border-box; display: flex !important; gap: 6mm; height: 65mm; justify-content: center; left: 0; margin: 0 auto; page: guru-card-page; page-break-inside: avoid; padding-top: 6mm; position: absolute; right: 0; top: 0; width: 190mm; }
+  body.printing-guru-card .guru-card-print-area .guru-card-side { border: .5pt dashed #cbd5e1; border-radius: 0; break-inside: avoid; box-shadow: none; flex: 0 0 85.6mm; height: 53.98mm; margin: 0; page-break-after: auto; page-break-inside: avoid; break-after: auto; width: 85.6mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .guru-card-header, .guru-card-footer, .guru-card-back-header, .guru-card-back-footer { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -1021,7 +1024,7 @@ button { cursor: pointer; }
 .assessment-stage-header-label { display: block; margin-bottom: 4px; white-space: normal; }
 .assessment-table thead .assessment-stage-type { background: #fff; }
 @media print {
-  body:has(.assessment-page) * { visibility: hidden !important; }
+  body:not(.printing-guru-card):has(.assessment-page) *:not(.assessment-print-area):not(.assessment-print-area *) { visibility: hidden !important; }
   .assessment-print-area, .assessment-print-area * { visibility: visible !important; }
   .assessment-print-area { display: block !important; left: 0; padding: 0; position: absolute; top: 0; width: 100%; }
   .assessment-print-area h1 { font-size: 16pt; text-align: center; }

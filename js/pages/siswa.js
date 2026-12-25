@@ -29,6 +29,10 @@ function normalizeText(value) {
   return String(value ?? "").trim();
 }
 
+function semesterValueForExport(value) {
+  return String(value || "-").replace(/^semester\s+/i, "").toLocaleUpperCase("id");
+}
+
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -75,23 +79,30 @@ async function createProfessionalWorkbook({
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
 
-  sheet.mergeCells("A1:B3");
+  sheet.mergeCells("A1:B4");
   sheet.mergeCells(1, 3, 1, columnCount);
   sheet.mergeCells(2, 3, 2, columnCount);
   sheet.mergeCells(3, 3, 3, columnCount);
+  sheet.mergeCells(4, 3, 4, columnCount);
   sheet.getCell("C1").value = title;
-  sheet.getCell("C2").value = [schoolName, schoolAddress].filter(Boolean).join("\n");
+  sheet.getCell("C2").value = schoolName;
   sheet.getCell("C3").value = periodLabel;
-  ["C1", "C2", "C3"].forEach((address) => {
+  sheet.getCell("C4").value = schoolAddress || "-";
+  ["C1", "C2", "C3", "C4"].forEach((address) => {
     sheet.getCell(address).alignment = { horizontal: "center", vertical: "middle" };
   });
-  sheet.getCell("C1").font = { name: "Calibri", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
-  sheet.getCell("C2").font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
-  sheet.getCell("C2").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  sheet.getCell("C3").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C1").font = { name: "Cambria", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C2").font = { name: "Cambria", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C3").font = { name: "Cambria", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C4").font = { name: "Cambria", size: 9, bold: true, color: { argb: "FF1E3A5F" } };
+  for (let column = 3; column <= columnCount; column += 1) {
+    sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
+  }
   sheet.getRow(1).height = 25;
-  sheet.getRow(2).height = schoolAddress ? 38 : 25;
+  sheet.getRow(2).height = 22;
   sheet.getRow(3).height = 25;
+  sheet.getRow(4).height = 20;
+  sheet.getRow(5).height = 8;
   sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
   let logoAdded = false;
@@ -107,29 +118,37 @@ async function createProfessionalWorkbook({
   }
 
   const metadataCells = [
-    ["A5", "B5", "label"], ["C5", "D5", "value"], ["A6", "B6", "label"], ["C6", "D6", "value"],
-    ["E5", "E5", "label"], ["F5", "H5", "value"], ["E6", "E6", "label"], ["F6", "H6", "value"],
-    ["A7", "B7", "label"], ["C7", "D7", "value"]
+    ["A6", "B6", "C6", "D6", "Kelas"], ["E6", "E6", "F6", columnCount, "Periode"],
+    ["A7", "B7", "C7", "D7", "Jumlah"], ["E7", "E7", "F7", columnCount, "Tanggal Export"]
   ];
-  const metaEntries = Object.entries(meta);
-  metadataCells.forEach(([start, end, type], index) => {
-    const entry = metaEntries[Math.floor(index / 2)];
-    if (!entry) return;
-    const [label, value] = entry;
-    if (start !== end) sheet.mergeCells(`${start}:${end}`);
-    const cell = sheet.getCell(start);
-    cell.value = type === "label" ? label : value;
-    cell.font = { name: "Calibri", bold: type === "label", color: { argb: "FF0F2942" } };
-    cell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
+  metadataCells.forEach(([labelStart, labelEnd, valueStart, valueEnd, label]) => {
+    if (labelStart !== labelEnd) sheet.mergeCells(`${labelStart}:${labelEnd}`);
+    const row = Number(valueStart.match(/\d+/)[0]);
+    const valueEndAddress = typeof valueEnd === "number" ? `${sheet.getColumn(valueEnd).letter}${row}` : valueEnd;
+    if (valueStart !== valueEndAddress) sheet.mergeCells(`${valueStart}:${valueEndAddress}`);
+    const labelCell = sheet.getCell(labelStart);
+    labelCell.value = label;
+    labelCell.font = { name: "Cambria", bold: true, color: { argb: "FF0F2942" } };
+    labelCell.alignment = { vertical: "middle", horizontal: "left" };
+    const valueCell = sheet.getCell(valueStart);
+    valueCell.value = `: ${meta[label] ?? "-"}`;
+    valueCell.font = { name: "Cambria", color: { argb: "FF0F2942" } };
+    valueCell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
   });
-  [5, 6, 7].forEach((row) => { sheet.getRow(row).height = 20; });
+  [6, 7].forEach((row) => { sheet.getRow(row).height = 20; });
 
-  const headerRow = 8;
+  sheet.mergeCells(8, 1, 8, columnCount);
+  sheet.getCell("A8").value = `Diekspor oleh : ${meta["Diekspor oleh"] || "-"}`;
+  sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true, color: { argb: "FF0F2942" } };
+  sheet.getCell("A8").alignment = { horizontal: "left", vertical: "middle" };
+  sheet.getRow(8).height = 18;
+
+  const headerRow = 9;
   headers.forEach((header, index) => {
     const cell = sheet.getCell(headerRow, index + 1);
     cell.value = header;
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
-    cell.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+    cell.font = { name: "Cambria", bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
     cell.alignment = { horizontal: "center", vertical: "middle" };
   });
   sheet.getRow(headerRow).height = 22;
@@ -141,7 +160,7 @@ async function createProfessionalWorkbook({
       cell.value = value;
       cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left", shrinkToFit: true };
       if (columnIndex === 1) cell.numFmt = "@";
-      cell.font = { name: "Calibri", color: { argb: "FF0F2942" } };
+      cell.font = { name: "Cambria", color: { argb: "FF0F2942" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFEEF3FA" : "FFFFFFFF" } };
     });
   });
@@ -166,6 +185,9 @@ async function createProfessionalWorkbook({
     );
     column.width = index === 0 ? 5.5 : Math.max(longest + 3, index === 4 ? 18 : 12);
   });
+  sheet.eachRow((row) => row.eachCell((cell) => {
+    cell.font = { ...(cell.font || {}), name: "Cambria" };
+  }));
   try {
     return await workbook.xlsx.writeBuffer();
   } catch (error) {
@@ -420,13 +442,13 @@ export function initSiswa(profile) {
         title: "DATA SISWA",
         schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
         schoolAddress: schoolData.address || "",
-        periodLabel: `TAHUN AJARAN ${academicYear || "-"}`,
+        periodLabel: `SEMESTER ${semesterValueForExport(semester)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`,
         meta: {
           "Kelas": selectedClass,
-          "Semester": semester || "-",
           "Jumlah": `${rows.length} siswa`,
+          "Periode": "Data siswa",
           "Tanggal Export": exportedAt,
-          "Didownload oleh": profile.displayName || "-"
+          "Diekspor oleh": profile.displayName || "-"
         },
         headers: ["No", "NISN", "Nama", "Tempat Lahir", "Tanggal Lahir", "JK", "Kelas", "Status"],
         rows,
@@ -464,8 +486,9 @@ export function initSiswa(profile) {
         minute: "2-digit"
       }).replace(" pukul ", ", ") + " WIB";
       printArea.innerHTML = `
-        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2>${schoolData.address ? `<p class="print-school-address">${escapeHtml(schoolData.address)}</p>` : ""}<p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
-        <div class="siswa-print-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Semester :</strong> ${escapeHtml(semester || "-")}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Didownload oleh :</strong> ${escapeHtml(profile.displayName || "-")}</span></div>
+        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(semester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(schoolData.address || "-")}</p></div></header>
+        <div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Periode :</strong> Data siswa</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
+        <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>
         <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });

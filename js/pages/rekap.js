@@ -116,23 +116,31 @@ async function createProfessionalWorkbook({
   workbook.creator = creator || "WONG MIT";
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
-  sheet.mergeCells("A1:B3");
+  sheet.mergeCells("A1:B4");
   sheet.mergeCells(1, 3, 1, columnCount);
   sheet.mergeCells(2, 3, 2, columnCount);
   sheet.mergeCells(3, 3, 3, columnCount);
+  sheet.mergeCells(4, 3, 4, columnCount);
   sheet.getCell("C1").value = title;
-  sheet.getCell("C2").value = [schoolName, schoolAddress].filter(Boolean).join("\n");
+  sheet.getCell("C2").value = schoolName;
   sheet.getCell("C3").value = periodLabel;
-  ["C1", "C2", "C3"].forEach((address) => {
+  sheet.getCell("C4").value = schoolAddress || "-";
+  ["C1", "C2", "C3", "C4"].forEach((address) => {
     sheet.getCell(address).alignment = { horizontal: "center", vertical: "middle" };
   });
-  sheet.getCell("C1").font = { name: "Calibri", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
-  sheet.getCell("C2").font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
-  sheet.getCell("C2").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  sheet.getCell("C3").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C1").font = { name: "Cambria", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C2").font = { name: "Cambria", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C3").font = { name: "Cambria", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C4").font = { name: "Cambria", size: 9, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("C4").alignment = { horizontal: "center", vertical: "middle" };
+  for (let column = 3; column <= columnCount; column += 1) {
+    sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
+  }
   sheet.getRow(1).height = 25;
-  sheet.getRow(2).height = schoolAddress ? 38 : 25;
+  sheet.getRow(2).height = 22;
   sheet.getRow(3).height = 25;
+  sheet.getRow(4).height = 20;
+  sheet.getRow(5).height = 8;
   sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
   let logoAdded = false;
@@ -148,32 +156,38 @@ async function createProfessionalWorkbook({
   }
 
   const metadataCells = [
-    ["A5", "B5", "C5", "D5", "Guru"], ["E5", "E5", "F5", "J5", "Tahun Ajaran"],
-    ["A6", "B6", "C6", "D6", "Kelas"], ["E6", "E6", "F6", "J6", "Semester"],
-    ["A7", "B7", "C7", "D7", "Periode"], ["E7", "E7", "F7", "J7", "Tanggal Export"]
+    ["A6", "B6", "C6", "D6", "Guru"], ["E6", "E6", "F6", columnCount, "Periode"],
+    ["A7", "B7", "C7", "D7", "Kelas"], ["E7", "E7", "F7", columnCount, "Tanggal Export"]
   ];
   metadataCells.forEach(([labelStart, labelEnd, valueStart, valueEnd, label]) => {
     if (labelStart !== labelEnd) sheet.mergeCells(`${labelStart}:${labelEnd}`);
-    sheet.mergeCells(`${valueStart}:${valueEnd}`);
+    const row = Number(valueStart.match(/\d+/)[0]);
+    const valueEndAddress = typeof valueEnd === "number" ? `${sheet.getColumn(valueEnd).letter}${row}` : valueEnd;
+    if (valueStart !== valueEndAddress) sheet.mergeCells(`${valueStart}:${valueEndAddress}`);
     const labelCell = sheet.getCell(labelStart);
     labelCell.value = label;
-    labelCell.font = { name: "Calibri", bold: true, color: { argb: "FF0F2942" } };
+    labelCell.font = { name: "Cambria", bold: true, color: { argb: "FF0F2942" } };
     labelCell.alignment = { vertical: "middle", horizontal: "left" };
     const valueCell = sheet.getCell(valueStart);
     valueCell.value = `: ${meta[label] ?? "-"}`;
-    valueCell.font = { name: "Calibri", color: { argb: "FF0F2942" } };
+    valueCell.font = { name: "Cambria", color: { argb: "FF0F2942" } };
     valueCell.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
   });
-  sheet.getRow(5).height = 20;
   sheet.getRow(6).height = 20;
   sheet.getRow(7).height = 20;
 
-  const headerRow = 8;
+  sheet.mergeCells(8, 1, 8, columnCount);
+  sheet.getCell("A8").value = `Diekspor oleh : ${exportedBy || "-"}`;
+  sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true, color: { argb: "FF0F2942" } };
+  sheet.getCell("A8").alignment = { horizontal: "left", vertical: "middle" };
+  sheet.getRow(8).height = 18;
+
+  const headerRow = 9;
   headers.forEach((header, index) => {
     const cell = sheet.getCell(headerRow, index + 1);
     cell.value = header;
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
-    cell.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+    cell.font = { name: "Cambria", bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
     cell.alignment = { horizontal: "center", vertical: "middle" };
   });
   sheet.getRow(headerRow).height = 22;
@@ -185,7 +199,7 @@ async function createProfessionalWorkbook({
       cell.value = value;
       cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 ? "center" : "left", shrinkToFit: true };
       if (columnIndex === 1) cell.numFmt = "@";
-      cell.font = { name: "Calibri", color: { argb: "FF0F2942" } };
+      cell.font = { name: "Cambria", color: { argb: "FF0F2942" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFEEF3FA" : "FFFFFFFF" } };
     });
   });
@@ -208,11 +222,9 @@ async function createProfessionalWorkbook({
     const longest = Math.max(String(headers[index] || "").length, ...rows.map((row) => String(row[index] ?? "").length));
     column.width = Math.max(longest + 4, index === 0 ? 6 : index === 4 ? 18 : 12);
   });
-  const exporterRow = lastRow + 3;
-  sheet.mergeCells(exporterRow, 1, exporterRow, columnCount);
-  sheet.getCell(exporterRow, 1).value = `Diekspor oleh : ${exportedBy || "-"}`;
-  sheet.getCell(exporterRow, 1).font = { name: "Calibri", color: { argb: "FF0F2942" } };
-  sheet.getCell(exporterRow, 1).alignment = { horizontal: "left", vertical: "middle" };
+  sheet.eachRow((row) => row.eachCell((cell) => {
+    cell.font = { ...(cell.font || {}), name: "Cambria" };
+  }));
   try {
     return await workbook.xlsx.writeBuffer();
   } catch (error) {
@@ -287,9 +299,8 @@ export function initRekap(profile) {
   let students = [];
   let studentOptions = [];
   let academicYear = "";
-  let semester = "";
   let currentRows = [];
-  let sortKey = "name";
+  let sortKey = "className";
   let sortDirection = "asc";
 
   function setStatus(message, isError = false) {
@@ -411,7 +422,6 @@ export function initRekap(profile) {
       teachers = teacherSnapshot.docs.map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id, status: snapshot.data().status || "Aktif" })).filter((item) => item.status === "Aktif");
       const academicData = academicSnapshot.exists() ? academicSnapshot.data() : {};
       academicYear = typeof academicData.academicYear === "string" ? academicData.academicYear : "";
-      semester = typeof academicData.semester === "string" ? academicData.semester.trim() : "";
       renderClassOptions();
       updateTeacherOptions();
       updateSubjectOptions();
@@ -477,6 +487,9 @@ export function initRekap(profile) {
       let comparison;
       if (["name", "className", "keterangan"].includes(sortKey)) {
         comparison = String(a[sortKey] || "").localeCompare(String(b[sortKey] || ""), "id", { numeric: true, sensitivity: "base" });
+        if (sortKey === "className" && comparison === 0) {
+          comparison = String(a.name || "").localeCompare(String(b.name || ""), "id", { numeric: true, sensitivity: "base" });
+        }
       } else {
         comparison = Number(a[sortKey] || 0) - Number(b[sortKey] || 0);
       }
@@ -570,6 +583,12 @@ export function initRekap(profile) {
     return startYear === endYear && startSemester === endSemester ? startSemester : "Lintas Semester";
   }
 
+  function academicLine(semesterLabel) {
+    return semesterLabel.toLowerCase().includes("lintas")
+      ? "LINTAS SEMESTER"
+      : `SEMESTER ${semesterLabel.replace(/^Semester\s+/i, "").toLocaleUpperCase("id")}`;
+  }
+
   function getExportedAt() {
     return `${new Date().toLocaleString("id-ID", {
       timeZone: "Asia/Jakarta",
@@ -597,7 +616,7 @@ export function initRekap(profile) {
       const range = getDateRange();
       const labels = getFilterLabels();
       const exportedAt = getExportedAt();
-      const semesterLabel = semester || getSemesterLabel(range);
+      const semesterLabel = getSemesterLabel(range);
       const [schoolSnapshot, systemSnapshot] = await Promise.all([
         getDoc(doc(db, "settings", "school")),
         getDoc(doc(db, "settings", "system"))
@@ -609,13 +628,11 @@ export function initRekap(profile) {
         title: "REKAP ABSENSI",
         schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
         schoolAddress: schoolData.address || "",
-        periodLabel: `TAHUN AJARAN ${academicYear || "-"}`,
+        periodLabel: `${academicLine(semesterLabel)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`,
         meta: {
           "Guru": labels.teacherLabel,
           "Kelas": labels.classLabel,
           "Periode": getPeriodLabel(),
-          "Tahun Ajaran": academicYear || "-",
-          "Semester": semesterLabel,
           "Tanggal Export": exportedAt
         },
         headers: header,
@@ -643,14 +660,15 @@ export function initRekap(profile) {
       const labels = getFilterLabels();
       const rows = sortRows();
       const range = getDateRange();
-      const semesterLabel = semester || getSemesterLabel(range);
+      const semesterLabel = getSemesterLabel(range);
       const exportedAt = getExportedAt();
       const logoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
       printArea.innerHTML = `
-        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2>${schoolData.address ? `<p class="print-school-address">${escapeHtml(schoolData.address)}</p>` : ""}<p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header>
-        <div class="rekap-print-meta"><span><strong>Guru :</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Tahun Ajaran :</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Semester :</strong> ${escapeHtml(semesterLabel)}</span><span><strong>Periode :</strong> ${escapeHtml(getPeriodLabel())}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
+        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p class="print-academic-line">${escapeHtml(academicLine(semesterLabel))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(schoolData.address || "-")}</p></div></header>
+        <div class="print-export-meta"><span><strong>Guru :</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Periode :</strong> ${escapeHtml(getPeriodLabel())}</span><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
+        <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>
         <table><thead><tr><th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>%</th><th>Keterangan</th></tr></thead><tbody>${rows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.hadir}</td><td>${row.sakit}</td><td>${row.izin}</td><td>${row.alpa}</td><td>${row.persentase}%</td><td>${escapeHtml(row.keterangan)}</td></tr>`).join("")}</tbody></table>
-        <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
+        `;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;

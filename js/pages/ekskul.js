@@ -31,6 +31,10 @@ function escapeHtml(value) {
   })[character]);
 }
 
+function semesterValueForExport(value) {
+  return String(value || "-").replace(/^semester\s+/i, "").toLocaleUpperCase("id");
+}
+
 function localDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
@@ -65,13 +69,6 @@ function monthRange(value) {
   return { start: `${value}-01`, end: `${value}-${String(lastDay).padStart(2, "0")}` };
 }
 
-function semesterForRange(start, end) {
-  if (!start || !end) return "-";
-  const semesterIndex = (value) => Number(value.slice(0, 4)) * 2 + (Number(value.slice(5, 7)) >= 7 ? 1 : 0);
-  if (semesterIndex(start) !== semesterIndex(end)) return "Lintas Semester";
-  return Number(start.slice(5, 7)) >= 7 ? "Semester Ganjil" : "Semester Genap";
-}
-
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -90,11 +87,13 @@ function imageBytes(buffer) {
   return btoa(binary);
 }
 
-async function getLocalLogoBase64() {
+async function getLogoBase64(url = "./assets/logo-sekolah.png") {
   try {
-    const response = await fetch(new URL("./assets/logo-sekolah.png", document.baseURI));
+    const response = await fetch(new URL(url, document.baseURI));
     if (!response.ok) return null;
-    return { base64: imageBytes(await response.arrayBuffer()), extension: "png" };
+    const blob = await response.blob();
+    const extension = blob.type.includes("jpeg") || blob.type.includes("jpg") ? "jpeg" : blob.type.includes("png") ? "png" : "";
+    return extension ? { base64: imageBytes(await blob.arrayBuffer()), extension } : null;
   } catch {
     return null;
   }
@@ -208,8 +207,11 @@ export function initEkskul(profile) {
   let recapRows = [];
   let recapRange = null;
   let academicYear = "";
+  let academicSemester = "";
   let schoolName = "MIS Tanbihul Athfal";
+  let schoolAddress = "";
   let schoolLogoUrl = "./assets/logo-sekolah.png";
+  let appName = "WONG MIT";
   let activeTab = "list";
 
   function setStatus(message, error = false) {
@@ -369,7 +371,8 @@ export function initEkskul(profile) {
         getDocs(collection(db, "classes")),
         getDocs(collection(db, "teachers")),
         getDoc(doc(db, "settings", "academic")),
-        getDoc(doc(db, "settings", "school"))
+        getDoc(doc(db, "settings", "school")),
+        getDoc(doc(db, "settings", "system"))
       ];
       if (canManageAll) {
         requests.push(isAdmin
@@ -380,7 +383,7 @@ export function initEkskul(profile) {
           ])));
       }
       const results = await Promise.all(requests);
-      const [activitySnapshot, studentSnapshot, classSnapshot, teacherSnapshot, academicSnapshot, schoolSnapshot, userSnapshot] = results;
+      const [activitySnapshot, studentSnapshot, classSnapshot, teacherSnapshot, academicSnapshot, schoolSnapshot, systemSnapshot, userSnapshot] = results;
       extracurriculars = activitySnapshot.docs.map((snapshot) => {
         const data = snapshot.data();
         const coachUids = Array.isArray(data.coachUids) ? data.coachUids.filter(Boolean) : data.coachUid ? [data.coachUid] : [];
@@ -424,10 +427,15 @@ export function initEkskul(profile) {
         });
       }
       if (profile.uid) coachNames.set(profile.uid, profile.displayName || profile.name || coachNames.get(profile.uid) || profile.uid);
-      academicYear = academicSnapshot.exists() ? academicSnapshot.data().academicYear || "" : "";
+      const academicData = academicSnapshot.exists() ? academicSnapshot.data() : {};
+      academicYear = academicData.academicYear || "";
+      academicSemester = academicData.semester || "";
       const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
       schoolName = schoolData.name || schoolName;
+      schoolAddress = schoolData.address || "";
       schoolLogoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
+      const systemData = systemSnapshot.exists() ? systemSnapshot.data() : {};
+      appName = typeof systemData.appName === "string" && systemData.appName.trim() ? systemData.appName.trim() : "WONG MIT";
       selectedExtracurricularId = extracurriculars.some((item) => item.id === selectedExtracurricularId && item.isActive) ? selectedExtracurricularId : "";
       renderActivities();
       fillActivitySelects();
@@ -772,7 +780,6 @@ export function initEkskul(profile) {
       activity,
       coach: coachNamesLabel(activity),
       period: recapRange ? `${dateLabel(recapRange.start)} – ${dateLabel(recapRange.end)}` : "-",
-      semester: semesterForRange(recapRange?.start, recapRange?.end),
       exportedAt
     };
   }
@@ -783,73 +790,84 @@ export function initEkskul(profile) {
     exportExcelButton.disabled = true;
     try {
       const workbook = new window.ExcelJS.Workbook();
+      workbook.creator = appName;
       const sheet = workbook.addWorksheet("Rekap Ekskul", { views: [{ showGridLines: false }] });
       const headers = ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Kehadiran %"];
       const meta = exportMeta(activity);
-      sheet.mergeCells("A1:B3");
-      sheet.mergeCells("C1:I1"); sheet.mergeCells("C2:I2"); sheet.mergeCells("C3:I3");
+      sheet.mergeCells("A1:B4");
+      sheet.mergeCells("C1:I1"); sheet.mergeCells("C2:I2"); sheet.mergeCells("C3:I3"); sheet.mergeCells("C4:I4");
       sheet.getCell("C1").value = "REKAP ABSENSI EKSTRAKURIKULER";
-      sheet.getCell("C2").value = schoolName.toLocaleUpperCase("id");
-      sheet.getCell("C3").value = `TAHUN AJARAN ${academicYear || "-"}`;
-      [14, 12, 10].forEach((size, index) => {
+      sheet.getCell("C2").value = schoolName;
+      sheet.getCell("C3").value = `SEMESTER ${semesterValueForExport(academicSemester)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`;
+      sheet.getCell("C4").value = schoolAddress || "-";
+      [14, 12, 10, 9].forEach((size, index) => {
         const cell = sheet.getCell(index + 1, 3);
-        cell.font = { name: "Calibri", size, bold: true, color: { argb: "FF0F2942" } };
+        cell.font = { name: "Cambria", size, bold: true, color: { argb: "FF1E3A5F" } };
         cell.alignment = { horizontal: "center", vertical: "middle" };
-        sheet.getRow(index + 1).height = 25;
+        sheet.getRow(index + 1).height = index === 1 ? 22 : 25;
       });
-      const logo = await getLocalLogoBase64();
+      for (let column = 3; column <= headers.length; column += 1) {
+        sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
+      }
+      sheet.getRow(5).height = 8;
+      const logo = await getLogoBase64(schoolLogoUrl) || await getLogoBase64();
       if (logo) {
-        const imageId = workbook.addImage({ base64: `data:image/png;base64,${logo.base64}`, extension: logo.extension });
-        sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
+        const imageId = workbook.addImage({ base64: `data:image/${logo.extension};base64,${logo.base64}`, extension: logo.extension });
+        sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 80 } });
       }
       const metadata = [
-        ["Ekskul", meta.activity, "Tahun Ajaran", academicYear || "-"],
-        ["Pembina", meta.coach, "Semester", meta.semester],
-        ["Periode", meta.period, "Tanggal Export", meta.exportedAt]
+        ["Ekskul", activity.name, "Periode", meta.period],
+        ["Pembina", meta.coach, "Tanggal Export", meta.exportedAt]
       ];
       metadata.forEach((values, index) => {
-        const row = 5 + index;
+        const row = 6 + index;
         sheet.mergeCells(`A${row}:B${row}`); sheet.mergeCells(`C${row}:D${row}`); sheet.mergeCells(`F${row}:I${row}`);
-        sheet.getCell(`A${row}`).value = values[0]; sheet.getCell(`A${row}`).font = { name: "Calibri", bold: true };
+        sheet.getCell(`A${row}`).value = values[0]; sheet.getCell(`A${row}`).font = { name: "Cambria", bold: true };
         sheet.getCell(`C${row}`).value = `: ${values[1]}`;
-        sheet.getCell(`E${row}`).value = values[2]; sheet.getCell(`E${row}`).font = { name: "Calibri", bold: true };
+        sheet.getCell(`E${row}`).value = values[2]; sheet.getCell(`E${row}`).font = { name: "Cambria", bold: true };
         sheet.getCell(`F${row}`).value = `: ${values[3]}`;
         ["A", "C", "E", "F"].forEach((column) => { sheet.getCell(`${column}${row}`).alignment = { vertical: "middle", shrinkToFit: true }; });
         sheet.getRow(row).height = 20;
       });
+      sheet.mergeCells("A8:I8");
+      sheet.getCell("A8").value = `Diekspor oleh : ${profile.displayName || "-"}`;
+      sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true };
+      sheet.getCell("A8").alignment = { vertical: "middle", horizontal: "left" };
       headers.forEach((header, index) => {
-        const cell = sheet.getCell(8, index + 1);
+        const cell = sheet.getCell(9, index + 1);
         cell.value = header;
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
-        cell.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" } };
+        cell.font = { name: "Cambria", bold: true, color: { argb: "FFFFFFFF" } };
         cell.alignment = { horizontal: "center", vertical: "middle" };
       });
-      sheet.getRow(8).height = 22;
+      sheet.getRow(9).height = 22;
       recapRows.forEach((row, index) => {
         const values = [index + 1, row.nisn || "-", row.name, row.className, row.H, row.S, row.I, row.A, `${row.percentage}%`];
         values.forEach((value, columnIndex) => {
-          const cell = sheet.getCell(index + 9, columnIndex + 1);
+          const cell = sheet.getCell(index + 10, columnIndex + 1);
           cell.value = value;
-          cell.font = { name: "Calibri", color: { argb: "FF0F2942" } };
+          cell.font = { name: "Cambria", color: { argb: "FF0F2942" } };
           cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 || columnIndex > 3 ? "center" : "left", shrinkToFit: true };
           cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 ? "FFEEF3FA" : "FFFFFFFF" } };
           cell.border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
           if (columnIndex === 1) cell.numFmt = "@";
         });
-        sheet.getRow(index + 9).height = 18;
+        sheet.getRow(index + 10).height = 18;
       });
       headers.forEach((_, index) => {
-        sheet.getCell(8, index + 1).border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+        sheet.getCell(9, index + 1).border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+      });
+      for (let row = 10; row < 10 + recapRows.length; row += 1) {
+        for (let column = 1; column <= headers.length; column += 1) {
+          sheet.getCell(row, column).border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+        }
       });
       const widths = [6, 18, 30, 16, 11, 11, 11, 11, 16];
       sheet.columns.forEach((column, index) => { column.width = widths[index]; });
-      sheet.autoFilter = { from: { row: 8, column: 1 }, to: { row: 8, column: headers.length } };
+      sheet.autoFilter = { from: { row: 9, column: 1 }, to: { row: 9, column: headers.length } };
+      sheet.views = [{ state: "frozen", ySplit: 9 }];
       sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
-      const exporterRow = 9 + recapRows.length + 2;
-      sheet.mergeCells(exporterRow, 1, exporterRow, headers.length);
-      sheet.getCell(exporterRow, 1).value = `Diekspor oleh : ${profile.displayName || "-"}`;
-      sheet.getCell(exporterRow, 1).font = { name: "Calibri" };
-      sheet.getCell(exporterRow, 1).alignment = { vertical: "middle", horizontal: "left" };
+      sheet.eachRow((row) => row.eachCell((cell) => { cell.font = { ...(cell.font || {}), name: "Cambria" }; }));
       const buffer = await workbook.xlsx.writeBuffer();
       downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `REKAP_EKSKUL_${localDateString()}.xlsx`);
       setRecapStatus("Export Excel berhasil dibuat.");
@@ -867,7 +885,7 @@ export function initEkskul(profile) {
     exportPdfButton.disabled = true;
     try {
       const meta = exportMeta(activity);
-      printArea.innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(new URL(schoolLogoUrl, document.baseURI).href)}" alt="Logo madrasah"><div><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName.toLocaleUpperCase("id"))}</h2><p>TAHUN AJARAN ${escapeHtml(academicYear || "-")}</p></div></header><div class="ekskul-print-meta"><span><strong>Ekskul:</strong> ${escapeHtml(activity.name)}</span><span><strong>Tahun Ajaran:</strong> ${escapeHtml(academicYear || "-")}</span><span><strong>Pembina:</strong> ${escapeHtml(meta.coach)}</span><span><strong>Semester:</strong> ${escapeHtml(meta.semester)}</span><span><strong>Periode:</strong> ${escapeHtml(meta.period)}</span><span><strong>Tanggal Export:</strong> ${escapeHtml(meta.exportedAt)}</span></div><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>`;
+      printArea.innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(new URL(schoolLogoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(academicSemester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(schoolAddress || "-")}</p></div></header><div class="print-export-meta"><span><strong>Ekskul :</strong> ${escapeHtml(activity.name)}</span><span><strong>Periode :</strong> ${escapeHtml(meta.period)}</span><span><strong>Pembina :</strong> ${escapeHtml(meta.coach)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(meta.exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;

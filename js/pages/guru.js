@@ -904,10 +904,12 @@ export function initGuru(profile) {
       window.clearTimeout(fallbackTimer);
       window.removeEventListener("afterprint", restoreAfterPrint);
       document.title = prevTitle;
+      document.body.classList.remove("printing-guru-card");
       if (previousParent) previousParent.insertBefore(cardPrintArea, previousNextSibling);
     };
 
     document.title = `WONG_MIT_CARD_${safeName}`;
+    document.body.classList.add("printing-guru-card");
     document.body.append(cardPrintArea);
     window.addEventListener("afterprint", restoreAfterPrint);
     fallbackTimer = window.setTimeout(restoreAfterPrint, 60000);

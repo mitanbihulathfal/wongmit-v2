@@ -15,6 +15,7 @@ const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbwn9Kn_WJx2g_mSKvRB
 const clean = (value) => String(value ?? "").trim();
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const idForScore = (classId, subjectId, chapterId) => `${classId}_${subjectId}_${chapterId}`;
+const semesterValueForExport = (value) => String(value || "-").replace(/^semester\s+/i, "").toLocaleUpperCase("id");
 
 function profileRoles(profile) {
   return [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : [])].filter(Boolean).map((role) => clean(role).toLowerCase().replace(/[ _-]+/g, ""));
@@ -31,6 +32,32 @@ function average(values) {
 
 function scoreLabel(value) {
   return value === null || !Number.isFinite(value) ? "-" : Number(value).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+}
+
+function downloadAssessmentBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function assessmentLogoBuffer(url) {
+  try {
+    const response = await fetch(new URL(url || "./assets/logo-sekolah.png", document.baseURI));
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const bytes = await blob.arrayBuffer();
+    const signature = new Uint8Array(bytes);
+    const isPng = blob.type.includes("png") || (signature[0] === 0x89 && signature[1] === 0x50 && signature[2] === 0x4e && signature[3] === 0x47);
+    const isJpeg = blob.type.includes("jpeg") || blob.type.includes("jpg") || (signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff);
+    return isPng || isJpeg ? { buffer: bytes, extension: isJpeg ? "jpeg" : "png" } : null;
+  } catch {
+    return null;
+  }
 }
 
 function selectedOption(value, selected) {
@@ -157,7 +184,8 @@ export async function initPenilaian(profile) {
   const state = {
     classes: [], subjects: [], students: [], assignments: [], chapters: [], scores: [], homeworks: [],
     academicYear: "-", semester: "-", tab: initialTab === "scores" ? "scores" : "chapters", classId: initialClassId, subjectId: initialSubjectId, chapterId: initialChapterId,
-    busy: false, homeworkEditorOpen: false, homeworkId: "", homeworkStageId: "", dialogStageBaseline: []
+    busy: false, homeworkEditorOpen: false, homeworkId: "", homeworkStageId: "", dialogStageBaseline: [],
+    schoolName: "MIS TANBIHUL ATHFAL", schoolAddress: "", schoolLogo: "./assets/logo-sekolah.png", appName: "WONG MIT"
   };
 
   function setNotice(message, isError = false) {
@@ -348,10 +376,11 @@ export async function initPenilaian(profile) {
 
   async function loadData() {
     setNotice("Memuat data penilaian...");
-    const [classSnap, subjectSnap, studentSnap, assignmentSnap, chapterSnap, scoreSnap, homeworkSnap, academicSnap] = await Promise.all([
+    const [classSnap, subjectSnap, studentSnap, assignmentSnap, chapterSnap, scoreSnap, homeworkSnap, academicSnap, schoolSnap, systemSnap] = await Promise.all([
       getDocs(collection(db, "classes")), getDocs(collection(db, "subjects")), getDocs(collection(db, "students")),
       getDocs(collection(db, "teachingAssignments")), getDocs(collection(db, "assessmentChapters")), getDocs(collection(db, "assessmentScores")),
-      getDocs(collection(db, "homeworks")), getDoc(doc(db, "settings", "academic"))
+      getDocs(collection(db, "homeworks")), getDoc(doc(db, "settings", "academic")), getDoc(doc(db, "settings", "school")),
+      getDoc(doc(db, "settings", "system"))
     ]);
     const active = (snapshot) => (snapshot.data().status || "Aktif") === "Aktif";
     state.classes = classSnap.docs.filter(active).map((snapshot) => ({ id: snapshot.id, name: snapshot.data().name || snapshot.id }));
@@ -366,6 +395,12 @@ export async function initPenilaian(profile) {
     const academic = academicSnap.exists() ? academicSnap.data() : {};
     state.academicYear = academic.academicYear || "-";
     state.semester = academic.semester || "-";
+    const school = schoolSnap.exists() ? schoolSnap.data() : {};
+    state.schoolName = school.name || state.schoolName;
+    state.schoolAddress = school.address || "";
+    state.schoolLogo = school.schoolLogoDataUrl || state.schoolLogo;
+    const system = systemSnap.exists() ? systemSnap.data() : {};
+    state.appName = typeof system.appName === "string" && system.appName.trim() ? system.appName.trim() : "WONG MIT";
     renderTabs();
     setNotice("");
   }
@@ -441,8 +476,25 @@ export async function initPenilaian(profile) {
         state.scores = [...state.scores.filter((item) => item.id !== scoreId), { id: scoreId, ...payload, updatedAt: new Date() }];
         state.busy = false; renderTabs(); setNotice("Nilai berhasil disimpan.");
       }
-      if (action === "export") exportRecap();
-      if (action === "print") { preparePrint(); window.print(); }
+      if (action === "export") await exportRecap();
+      if (action === "print") {
+        preparePrint();
+        const printArea = document.querySelector("#assessmentPrintArea");
+        const images = [...printArea.querySelectorAll("img")];
+        await Promise.all(images.map((image) => image.complete ? Promise.resolve() : new Promise((resolve) => {
+          image.onload = resolve;
+          image.onerror = resolve;
+        })));
+        const logo = printArea.querySelector("img");
+        if (logo?.complete && logo.naturalWidth === 0) {
+          logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
+          await new Promise((resolve) => {
+            logo.onload = resolve;
+            logo.onerror = resolve;
+          });
+        }
+        window.print();
+      }
     } catch (error) {
       state.busy = false;
       renderTabs();
@@ -654,20 +706,94 @@ export async function initPenilaian(profile) {
     const { chapters, rows } = recapRows();
     const className = state.classes.find((item) => item.id === state.classId)?.name || "-";
     const subjectName = state.subjects.find((item) => item.id === state.subjectId)?.name || "-";
-    document.querySelector("#assessmentPrintArea").innerHTML = `<h1>REKAP NILAI SIAP RDM</h1><p>Kelas: ${escapeHtml(className)} · Mapel: ${escapeHtml(subjectName)} · Tahun Ajaran: ${escapeHtml(state.academicYear)} · Semester: ${escapeHtml(state.semester)}</p><table><thead><tr><th>No</th><th>Nama Siswa</th>${chapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.index + 1}</td><td>${escapeHtml(row.student.name)}</td>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td>${scoreLabel(row.finalAverage)}</td></tr>`).join("")}</tbody></table><p>Disiapkan oleh: ${escapeHtml(userName)}</p>`;
+    const exportedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
+    const logoUrl = state.schoolLogo.startsWith("data:") ? state.schoolLogo : new URL(state.schoolLogo, document.baseURI).href;
+    document.querySelector("#assessmentPrintArea").innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP NILAI SIAP RDM</h1><h2>${escapeHtml(state.schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(state.semester))} TAHUN AJARAN ${escapeHtml(state.academicYear.toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(state.schoolAddress || "-")}</p></div></header><div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(className)}</span><span><strong>Periode :</strong> Rekap Nilai</span><span><strong>Mapel :</strong> ${escapeHtml(subjectName)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(userName)}</p><table><thead><tr><th>No</th><th>Nama Siswa</th>${chapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.index + 1}</td><td>${escapeHtml(row.student.name)}</td>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td>${scoreLabel(row.finalAverage)}</td></tr>`).join("")}</tbody></table>`;
   }
 
-  function exportRecap() {
-    if (!window.XLSX) return setNotice("Fitur Excel belum siap. Silakan gunakan Cetak / Print.", true);
+  async function exportRecap() {
+    if (!window.ExcelJS) return setNotice("Fitur Excel belum siap. Silakan gunakan Cetak / Print.", true);
     const { chapters, rows } = recapRows();
-    const data = [["No", "Nama Siswa", ...chapters.map((chapter) => `${chapter.order}. ${chapter.title}`), "Rata-rata Akhir (RDM)"]];
-    rows.forEach((row) => data.push([row.index + 1, row.student.name, ...row.chapterValues.map((value) => value ?? ""), row.finalAverage ?? ""]));
-    const sheet = window.XLSX.utils.aoa_to_sheet(data);
-    sheet["!cols"] = [{ wch: 6 }, { wch: 30 }, ...chapters.map(() => ({ wch: 20 })), { wch: 24 }];
-    const workbook = window.XLSX.utils.book_new();
-    window.XLSX.utils.book_append_sheet(workbook, sheet, "Rekap RDM");
     const className = state.classes.find((item) => item.id === state.classId)?.name || "Semua";
-    window.XLSX.writeFile(workbook, `Rekap_RDM_${className}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    const subjectName = state.subjects.find((item) => item.id === state.subjectId)?.name || "-";
+    const headers = ["No", "Nama Siswa", ...chapters.map((chapter) => `${chapter.order}. ${chapter.title}`), "Rata-rata Akhir (RDM)"];
+    const exportedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
+    const workbook = new window.ExcelJS.Workbook();
+    workbook.creator = state.appName;
+    const sheet = workbook.addWorksheet("Rekap RDM", { views: [{ showGridLines: false }] });
+    const columnCount = headers.length;
+    const layoutColumnCount = Math.max(columnCount, 8);
+    sheet.mergeCells("A1:B4");
+    [1, 2, 3, 4].forEach((row) => sheet.mergeCells(row, 3, row, layoutColumnCount));
+    sheet.getCell("C1").value = "REKAP NILAI SIAP RDM";
+    sheet.getCell("C2").value = state.schoolName;
+    sheet.getCell("C3").value = `SEMESTER ${semesterValueForExport(state.semester)} TAHUN AJARAN ${state.academicYear.toLocaleUpperCase("id")}`;
+    sheet.getCell("C4").value = state.schoolAddress || "-";
+    [14, 12, 10, 9].forEach((size, index) => {
+      const cell = sheet.getCell(index + 1, 3);
+      cell.font = { name: "Cambria", size, bold: true, color: { argb: "FF1E3A5F" } };
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      sheet.getRow(index + 1).height = index === 1 ? 22 : 25;
+    });
+    for (let column = 3; column <= layoutColumnCount; column += 1) sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
+    sheet.getRow(5).height = 8;
+    const logoData = await assessmentLogoBuffer(state.schoolLogo) || await assessmentLogoBuffer("./assets/logo-sekolah.png");
+    if (logoData) {
+      const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
+      sheet.addImage(imageId, { tl: { col: .35, row: .25 }, ext: { width: 65, height: 80 } });
+    }
+    const metadata = [
+      ["A6", "B6", "C6", "D6", "Kelas", className], ["E6", "E6", "F6", layoutColumnCount, "Periode", "Rekap Nilai"],
+      ["A7", "B7", "C7", "D7", "Mapel", subjectName], ["E7", "E7", "F7", layoutColumnCount, "Tanggal Export", exportedAt]
+    ];
+    metadata.forEach(([labelStart, labelEnd, valueStart, valueEnd, label, value]) => {
+      if (labelStart !== labelEnd) sheet.mergeCells(`${labelStart}:${labelEnd}`);
+      const row = Number(labelStart.match(/\d+/)[0]);
+      const valueEndAddress = typeof valueEnd === "number" ? `${sheet.getColumn(valueEnd).letter}${row}` : valueEnd;
+      if (valueStart !== valueEndAddress) sheet.mergeCells(`${valueStart}:${valueEndAddress}`);
+      sheet.getCell(labelStart).value = label;
+      sheet.getCell(labelStart).font = { name: "Cambria", bold: true, color: { argb: "FF0F2942" } };
+      sheet.getCell(valueStart).value = `: ${value}`;
+      sheet.getCell(valueStart).font = { name: "Cambria", color: { argb: "FF0F2942" } };
+      sheet.getCell(labelStart).alignment = { vertical: "middle", horizontal: "left" };
+      sheet.getCell(valueStart).alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
+      sheet.getRow(row).height = 20;
+    });
+    sheet.mergeCells(8, 1, 8, layoutColumnCount);
+    sheet.getCell("A8").value = `Diekspor oleh : ${userName}`;
+    sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true };
+    sheet.getCell("A8").alignment = { horizontal: "left", vertical: "middle" };
+    headers.forEach((header, index) => {
+      const cell = sheet.getCell(9, index + 1);
+      cell.value = header;
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+      cell.font = { name: "Cambria", size: 11, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+    });
+    rows.forEach((row, index) => {
+      const values = [index + 1, row.student.name, ...row.chapterValues.map((value) => scoreLabel(value)), scoreLabel(row.finalAverage)];
+      values.forEach((value, columnIndex) => {
+        const cell = sheet.getCell(index + 10, columnIndex + 1);
+        cell.value = value;
+        cell.font = { name: "Cambria", color: { argb: "FF0F2942" } };
+        cell.alignment = { vertical: "middle", horizontal: columnIndex === 0 || columnIndex > 1 ? "center" : "left", shrinkToFit: true };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 ? "FFEEF3FA" : "FFFFFFFF" } };
+        cell.border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
+      });
+    });
+    sheet.columns.forEach((column, index) => { column.width = index === 0 ? 6 : index === 1 ? 28 : 20; });
+    sheet.autoFilter = { from: { row: 9, column: 1 }, to: { row: 9, column: columnCount } };
+    sheet.views = [{ state: "frozen", ySplit: 9 }];
+    sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+    sheet.eachRow((row) => row.eachCell((cell) => { cell.font = { ...(cell.font || {}), name: "Cambria" }; }));
+    try {
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadAssessmentBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Rekap_RDM_${className}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (error) {
+      setNotice(error.message || "Export Excel gagal dibuat.", true);
+      console.error(error);
+    }
   }
 
   try { await loadData(); }
