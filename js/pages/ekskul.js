@@ -861,7 +861,7 @@ export function initEkskul(profile) {
         for (let column = 1; column <= headers.length; column += 1) {
           sheet.getCell(row, column).border = { top: { style: "thin", color: { argb: "FF94A3B8" } }, left: { style: "thin", color: { argb: "FF94A3B8" } }, bottom: { style: "thin", color: { argb: "FF94A3B8" } }, right: { style: "thin", color: { argb: "FF94A3B8" } } };
         }
-      });
+      }
       const widths = [6, 18, 30, 16, 11, 11, 11, 11, 16];
       sheet.columns.forEach((column, index) => { column.width = widths[index]; });
       sheet.autoFilter = { from: { row: 9, column: 1 }, to: { row: 9, column: headers.length } };
