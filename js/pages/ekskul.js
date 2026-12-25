@@ -13,7 +13,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
-import { printWithDocumentLabel } from "../print-utils.js";
+import { downloadReportPdf } from "../pdf-export.js";
 
 const STATUS_OPTIONS = [
   { code: "H", label: "Hadir" },
@@ -194,7 +194,6 @@ export function initEkskul(profile) {
   const recapStatus = root.querySelector("#ekskulRecapStatus");
   const exportExcelButton = root.querySelector("#ekskulExportExcel");
   const exportPdfButton = root.querySelector("#ekskulExportPdf");
-  const printArea = document.querySelector("#ekskulPrintArea");
   let extracurriculars = [];
   let students = [];
   let classes = [];
@@ -889,13 +888,25 @@ export function initEkskul(profile) {
     exportPdfButton.disabled = true;
     try {
       const meta = exportMeta(activity);
-      printArea.innerHTML = `<header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(new URL(schoolLogoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(academicSemester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(schoolAddress || "-")}</p></header><div class="print-export-meta"><span><strong>Ekskul :</strong> ${escapeHtml(activity.name)}</span><span><strong>Periode :</strong> ${escapeHtml(meta.period)}</span><span><strong>Pembina :</strong> ${escapeHtml(meta.coach)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(meta.exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table>`;
-      const logo = printArea.querySelector("img");
-      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
-      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      printWithDocumentLabel(`REKAP ABSENSI EKSTRAKURIKULER · ${schoolName} · SEMESTER ${semesterValueForExport(academicSemester)} ${academicYear || "-"}`);
-      setRecapStatus("PDF siap dicetak atau disimpan.");
+      await downloadReportPdf({
+        filename: `REKAP_EKSKUL_${localDateString()}.pdf`,
+        title: "REKAP ABSENSI EKSTRAKURIKULER",
+        schoolName,
+        schoolAddress,
+        academicLine: `SEMESTER ${semesterValueForExport(academicSemester)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`,
+        metaRows: [
+          [["Ekskul", activity.name], ["Periode", meta.period]],
+          [["Pembina", meta.coach], ["Tanggal Export", meta.exportedAt]]
+        ],
+        exportedBy: profile.displayName || "-",
+        headers: ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Kehadiran"],
+        rows: recapRows.map((row, index) => [
+          index + 1, row.nisn || "-", row.name, row.className, row.H, row.S, row.I, row.A, `${row.percentage}%`
+        ]),
+        logoUrl: schoolLogoUrl,
+        documentLabel: `REKAP ABSENSI EKSTRAKURIKULER · ${schoolName} · SEMESTER ${semesterValueForExport(academicSemester)} ${academicYear || "-"}`
+      });
+      setRecapStatus("PDF berhasil diunduh.");
     } catch (error) {
       setRecapStatus(error.message || "PDF gagal disiapkan.", true);
       console.error(error);

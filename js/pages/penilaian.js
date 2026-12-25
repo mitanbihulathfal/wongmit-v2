@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
-import { printWithDocumentLabel } from "../print-utils.js";
+import { downloadReportPdf } from "../pdf-export.js";
 
 const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbwn9Kn_WJx2g_mSKvRBNEjXMeFeAaSXfBxGT74mvoLHDXPPB_yfrrSXaLRlPwd3gk-6QQ/exec";
 const clean = (value) => String(value ?? "").trim();
@@ -318,7 +318,7 @@ export async function initPenilaian(profile) {
     });
     return `<section class="assessment-panel" role="tabpanel"><p class="assessment-tip">Pilih kelas dan mapel untuk melihat nilai tiap bab; berkas Excel dapat diunduh untuk disalin ke RDM.</p>
       ${renderFilter()}
-      <div class="assessment-toolbar assessment-recap-toolbar"><div><h2>Rekap Siap RDM</h2><p>Nilai akhir adalah rata-rata dari bab yang sudah dinilai.</p></div><div class="assessment-row-actions"><button type="button" class="master-secondary-button" data-assessment-action="export" ${classChapters.length ? "" : "disabled"}>Unduh Excel (.xlsx)</button><button type="button" class="master-secondary-button" data-assessment-action="print" ${classChapters.length ? "" : "disabled"}>Cetak / Print</button></div></div>
+      <div class="assessment-toolbar assessment-recap-toolbar"><div><h2>Rekap Siap RDM</h2><p>Nilai akhir adalah rata-rata dari bab yang sudah dinilai.</p></div><div class="assessment-row-actions"><button type="button" class="master-secondary-button" data-assessment-action="export" ${classChapters.length ? "" : "disabled"}>Unduh Excel (.xlsx)</button><button type="button" class="master-secondary-button" data-assessment-action="print" ${classChapters.length ? "" : "disabled"}>Unduh PDF</button></div></div>
       <div class="assessment-table-wrap"><table class="assessment-table assessment-recap-table"><thead><tr><th>No</th><th class="assessment-sticky-column">Nama Siswa</th>${classChapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.length ? rows.map((row) => `<tr><td>${row.index + 1}</td><th scope="row" class="assessment-sticky-column">${escapeHtml(row.student.name)}</th>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td><strong>${scoreLabel(row.finalAverage)}</strong></td></tr>`).join("") : `<tr><td colspan="${Math.max(3, classChapters.length + 3)}" class="assessment-empty">Belum ada siswa aktif di kelas ini.</td></tr>`}</tbody></table></div>
     </section>`;
   }
@@ -479,24 +479,7 @@ export async function initPenilaian(profile) {
         state.busy = false; renderTabs(); setNotice("Nilai berhasil disimpan.");
       }
       if (action === "export") await exportRecap();
-      if (action === "print") {
-        preparePrint();
-        const printArea = document.querySelector("#assessmentPrintArea");
-        const images = [...printArea.querySelectorAll("img")];
-        await Promise.all(images.map((image) => image.complete ? Promise.resolve() : new Promise((resolve) => {
-          image.onload = resolve;
-          image.onerror = resolve;
-        })));
-        const logo = printArea.querySelector("img");
-        if (logo?.complete && logo.naturalWidth === 0) {
-          logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
-          await new Promise((resolve) => {
-            logo.onload = resolve;
-            logo.onerror = resolve;
-          });
-        }
-        printWithDocumentLabel(`REKAP NILAI SIAP RDM · ${state.schoolName} · SEMESTER ${semesterValueForExport(state.semester)} ${state.academicYear}`);
-      }
+      if (action === "print") await exportRecapPdf();
     } catch (error) {
       state.busy = false;
       renderTabs();
@@ -704,13 +687,39 @@ export async function initPenilaian(profile) {
     }) };
   }
 
-  function preparePrint() {
+  async function exportRecapPdf() {
     const { chapters, rows } = recapRows();
     const className = state.classes.find((item) => item.id === state.classId)?.name || "-";
     const subjectName = state.subjects.find((item) => item.id === state.subjectId)?.name || "-";
     const exportedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
-    const logoUrl = state.schoolLogo.startsWith("data:") ? state.schoolLogo : new URL(state.schoolLogo, document.baseURI).href;
-    document.querySelector("#assessmentPrintArea").innerHTML = `<header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP NILAI SIAP RDM</h1><h2>${escapeHtml(state.schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(state.semester))} TAHUN AJARAN ${escapeHtml(state.academicYear.toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(state.schoolAddress || "-")}</p></header><div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(className)}</span><span><strong>Periode :</strong> Rekap Nilai</span><span><strong>Mapel :</strong> ${escapeHtml(subjectName)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(userName)}</p><table><thead><tr><th>No</th><th>Nama Siswa</th>${chapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.index + 1}</td><td>${escapeHtml(row.student.name)}</td>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td>${scoreLabel(row.finalAverage)}</td></tr>`).join("")}</tbody></table>`;
+    const title = "REKAP NILAI SIAP RDM";
+    const filenameDate = new Date().toISOString().slice(0, 10);
+    await downloadReportPdf({
+      filename: `${title.replace(/\s+/g, "_")}_${filenameDate}.pdf`,
+      title,
+      schoolName: state.schoolName,
+      schoolAddress: state.schoolAddress || "-",
+      academicLine: `SEMESTER ${semesterValueForExport(state.semester)} TAHUN AJARAN ${state.academicYear.toLocaleUpperCase("id")}`,
+      metaRows: [
+        [["Kelas", className], ["Periode", "Rekap Nilai"]],
+        [["Mapel", subjectName], ["Tanggal Export", exportedAt]]
+      ],
+      exportedBy: userName,
+      headers: [
+        "No", "Nama Siswa",
+        ...chapters.map((chapter) => `${chapter.order}. ${chapter.title}`),
+        "Rata-rata Akhir (RDM)"
+      ],
+      rows: rows.map((row) => [
+        row.index + 1,
+        row.student.name,
+        ...row.chapterValues.map(scoreLabel),
+        scoreLabel(row.finalAverage)
+      ]),
+      logoUrl: state.schoolLogo,
+      documentLabel: `${title} · ${state.schoolName} · SEMESTER ${semesterValueForExport(state.semester)} ${state.academicYear}`
+    });
+    setNotice("PDF berhasil diunduh.");
   }
 
   async function exportRecap() {

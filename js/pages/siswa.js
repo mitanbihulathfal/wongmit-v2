@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
-import { printWithDocumentLabel } from "../print-utils.js";
+import { downloadReportPdf } from "../pdf-export.js";
 
 const IMPORT_HEADERS = ["ID", "NISN", "Nama Siswa", "JK", "Tempat Lahir", "Tanggal Lahir", "Kelas", "Status"];
 const STATUS_OPTIONS = ["Aktif", "Lulus", "Mutasi"];
@@ -311,7 +311,7 @@ export function renderSiswa(profile) {
         <div class="master-dialog-header"><div><p class="page-eyebrow">EXPORT DATA SISWA</p><h2>Download Data Siswa</h2></div><button class="master-icon-button" type="button" data-siswa-action="close-export" aria-label="Tutup">×</button></div>
         <div class="master-dialog-body">
           <label class="master-field"><span>Pilih Kelas</span><select id="siswaExportClass"><option value="">Semua Kelas</option></select></label>
-          <p class="master-form-note">Excel memuat format tabel lengkap. PDF menggunakan area cetak ber-header madrasah dan dapat disimpan melalui dialog Print.</p>
+          <p class="master-form-note">Excel memuat format tabel lengkap. PDF berkop madrasah akan langsung diunduh ke perangkat.</p>
         </div>
         <div class="master-dialog-footer"><button id="siswaExportExcelButton" class="master-primary-button" type="button">Download Excel (.xlsx)</button><button id="siswaExportPdfButton" class="master-secondary-button" type="button">Download PDF</button></div>
       </div>
@@ -379,7 +379,6 @@ export function initSiswa(profile) {
   const exportClassFilter = document.querySelector("#siswaExportClass");
   const exportExcelButton = document.querySelector("#siswaExportExcelButton");
   const exportPdfButton = document.querySelector("#siswaExportPdfButton");
-  const printArea = document.querySelector("#siswaPrintArea");
   let students = [];
   let classes = [];
   let importRows = [];
@@ -493,17 +492,26 @@ export function initSiswa(profile) {
         hour: "2-digit",
         minute: "2-digit"
       }).replace(" pukul ", ", ") + " WIB";
-      printArea.innerHTML = `
-        <header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(semester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(schoolData.address || "-")}</p></header>
-        <div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Periode :</strong> Data siswa</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
-        <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>
-        <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-      const logo = printArea.querySelector("img");
-      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
-      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      printWithDocumentLabel(`DATA SISWA MITA ${academicYear || "-"} | WONG MIT`);
-      setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
+      const filenameAcademicYear = (academicYear || "TAHUN_AJARAN")
+        .replace(/[^\w-]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      await downloadReportPdf({
+        filename: `DATA_SISWA_${filenameAcademicYear}.pdf`,
+        title: "DATA SISWA",
+        schoolName,
+        schoolAddress: schoolData.address || "-",
+        academicLine: `SEMESTER ${semesterValueForExport(semester)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`,
+        metaRows: [
+          [["Kelas", selectedClass], ["Periode", "Data siswa"]],
+          [["Jumlah", `${rows.length} siswa`], ["Tanggal Export", exportedAt]]
+        ],
+        exportedBy: profile.displayName || "-",
+        headers: ["No", "NISN", "Nama", "Tempat Lahir", "Tanggal Lahir", "JK", "Kelas", "Status"],
+        rows,
+        logoUrl,
+        documentLabel: `DATA SISWA MITA ${academicYear || "-"} | WONG MIT`
+      });
+      setStatus("PDF berhasil diunduh.");
     } catch (error) {
       setStatus("PDF gagal disiapkan. Periksa koneksi dan akses Firestore.", true);
       console.error(error);

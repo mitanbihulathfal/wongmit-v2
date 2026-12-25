@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
-import { printWithDocumentLabel } from "../print-utils.js";
+import { downloadReportPdf } from "../pdf-export.js";
 
 const STATUS_OPTIONS = ["Hadir", "Sakit", "Izin", "Alpa"];
 
@@ -294,7 +294,6 @@ export function initRekap(profile) {
   const loadButton = document.querySelector("#rekapLoadButton");
   const excelButton = document.querySelector("#rekapExcelButton");
   const pdfButton = document.querySelector("#rekapPdfButton");
-  const printArea = document.querySelector("#rekapPrintArea");
   const statusLabel = document.querySelector("#rekapStatus");
   const summaryElement = document.querySelector("#rekapSummary");
   const tableBody = document.querySelector("#rekapTableBody");
@@ -670,18 +669,23 @@ export function initRekap(profile) {
       const semesterLabel = getSemesterLabel(range);
       const exportedAt = getExportedAt();
       const logoUrl = schoolData.schoolLogoDataUrl || "./assets/logo-sekolah.png";
-      printArea.innerHTML = `
-        <header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP ABSENSI</h1><h2>${escapeHtml(schoolData.name || "MIS TANBIHUL ATHFAL")}</h2><p class="print-academic-line">${escapeHtml(academicLine(semesterLabel))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(schoolData.address || "-")}</p></header>
-        <div class="print-export-meta"><span><strong>Guru :</strong> ${escapeHtml(labels.teacherLabel)}</span><span><strong>Periode :</strong> ${escapeHtml(getPeriodLabel())}</span><span><strong>Kelas :</strong> ${escapeHtml(labels.classLabel)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
-        <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>
-        <table><thead><tr><th>No</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>%</th><th>Keterangan</th></tr></thead><tbody>${rows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.hadir}</td><td>${row.sakit}</td><td>${row.izin}</td><td>${row.alpa}</td><td>${row.persentase}%</td><td>${escapeHtml(row.keterangan)}</td></tr>`).join("")}</tbody></table>
-        `;
-      const logo = printArea.querySelector("img");
-      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
-      if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      printWithDocumentLabel(`REKAP ABSENSI · ${schoolData.name || "MIS TANBIHUL ATHFAL"} · ${academicLine(semesterLabel)} ${academicYear || "-"}`);
-      setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
+      await downloadReportPdf({
+        filename: `REKAP_ABSENSI_${localDateString()}.pdf`,
+        title: "REKAP ABSENSI",
+        schoolName: schoolData.name || "MIS TANBIHUL ATHFAL",
+        schoolAddress: schoolData.address || "-",
+        academicLine: `${academicLine(semesterLabel)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`,
+        metaRows: [
+          [["Guru", labels.teacherLabel], ["Periode", getPeriodLabel()]],
+          [["Kelas", labels.classLabel], ["Tanggal Export", exportedAt]]
+        ],
+        exportedBy: profile.displayName || "-",
+        headers: ["No", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "%", "Keterangan"],
+        rows: rows.map((row, index) => [index + 1, row.name, row.className, row.hadir, row.sakit, row.izin, row.alpa, `${row.persentase}%`, row.keterangan]),
+        logoUrl,
+        documentLabel: `REKAP ABSENSI · ${schoolData.name || "MIS TANBIHUL ATHFAL"} · ${academicLine(semesterLabel)} ${academicYear || "-"}`
+      });
+      setStatus("PDF berhasil diunduh.");
     } catch (error) {
       setStatus("PDF gagal disiapkan.", true);
       console.error(error);
