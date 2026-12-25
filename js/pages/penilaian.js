@@ -11,6 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
+import { printWithDocumentLabel } from "../print-utils.js";
 
 const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbwn9Kn_WJx2g_mSKvRBNEjXMeFeAaSXfBxGT74mvoLHDXPPB_yfrrSXaLRlPwd3gk-6QQ/exec";
 const clean = (value) => String(value ?? "").trim();
@@ -494,7 +495,7 @@ export async function initPenilaian(profile) {
             logo.onerror = resolve;
           });
         }
-        window.print();
+        printWithDocumentLabel(`REKAP NILAI SIAP RDM · ${state.schoolName} · SEMESTER ${semesterValueForExport(state.semester)} ${state.academicYear}`);
       }
     } catch (error) {
       state.busy = false;

@@ -13,6 +13,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
+import { printWithDocumentLabel } from "../print-utils.js";
 
 const STATUS_OPTIONS = [
   { code: "H", label: "Hadir" },
@@ -893,7 +894,7 @@ export function initEkskul(profile) {
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      window.print();
+      printWithDocumentLabel(`REKAP ABSENSI EKSTRAKURIKULER · ${schoolName} · SEMESTER ${semesterValueForExport(academicSemester)} ${academicYear || "-"}`);
       setRecapStatus("PDF siap dicetak atau disimpan.");
     } catch (error) {
       setRecapStatus(error.message || "PDF gagal disiapkan.", true);

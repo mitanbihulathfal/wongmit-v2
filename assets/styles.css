@@ -823,9 +823,25 @@ button { cursor: pointer; }
 
 @media print {
   @page { margin: 12mm; }
+  @page report-document {
+    margin: 10mm 12mm 12mm;
+    @bottom-left {
+      color: #475569;
+      content: var(--print-doc-label, "WONG MIT · MIS Tanbihul Athfal");
+      font-family: Cambria, Georgia, serif;
+      font-size: 7.5pt;
+      font-style: italic;
+    }
+    @bottom-right {
+      color: #475569;
+      content: "Halaman " counter(page) " dari " counter(pages);
+      font-family: Cambria, Georgia, serif;
+      font-size: 7.5pt;
+    }
+  }
   body * { visibility: hidden !important; }
   .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area *, .ekskul-print-area, .ekskul-print-area * { visibility: visible !important; }
-  .siswa-print-area, .rekap-print-area, .ekskul-print-area { color: #111827; display: block !important; font-family: Cambria, Georgia, serif; left: 0; position: absolute; top: 0; width: 100%; }
+  .siswa-print-area, .rekap-print-area, .ekskul-print-area { color: #111827; display: block !important; font-family: Cambria, Georgia, serif; left: 0; page: report-document; position: absolute; top: 0; width: 100%; }
   .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead, .ekskul-print-area .print-letterhead, .assessment-print-area .print-letterhead { display: block; font-family: Cambria, Georgia, serif; margin: 0 0 10px; text-align: center; }
   .print-letterhead-top { align-items: center; display: flex; gap: 12px; justify-content: center; width: 100%; }
   .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img, .ekskul-print-area .print-letterhead img, .assessment-print-area .print-letterhead img { background: transparent; border: 0; flex: 0 0 48px; height: 48px; object-fit: contain; outline: 0; width: 48px; }
@@ -834,7 +850,7 @@ button { cursor: pointer; }
   .siswa-print-area h1, .rekap-print-area h1, .ekskul-print-area h1, .assessment-print-area h1 { color: #1E3A5F; font-size: 14pt; }
   .siswa-print-area h2, .rekap-print-area h2, .ekskul-print-area h2, .assessment-print-area h2 { color: #1E3A5F; font-size: 12pt; }
   .print-academic-line { color: #1E3A5F; font-size: 10pt; font-weight: 700; }
-  .siswa-print-area .print-school-address, .rekap-print-area .print-school-address, .ekskul-print-area .print-school-address, .assessment-print-area .print-school-address { background: #D9D2B0; box-sizing: border-box; color: #1E3A5F; display: block; font-size: 8.5pt; font-weight: 700; margin: 2px 0 0; overflow: hidden; padding: 2px 6px; white-space: nowrap; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area .print-school-address, .rekap-print-area .print-school-address, .ekskul-print-area .print-school-address, .assessment-print-area .print-school-address { background: #D9D2B0; box-sizing: border-box; color: #1E3A5F; display: block; font-size: 7pt; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; margin: 1px 0 0; min-height: 0; overflow: visible; padding: 2px 6px; white-space: nowrap; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-export-meta { display: grid; font-family: Cambria, Georgia, serif; font-size: 10pt; gap: 4px 24px; grid-template-columns: 1fr 1fr; margin: 8px 0 4px; }
   .print-export-meta strong { font-weight: 700; }
   .rekap-exported-by { font-family: Cambria, Georgia, serif; font-size: 10pt; font-style: italic; margin: 2px 0 6px !important; text-align: right; }
@@ -1027,7 +1043,7 @@ button { cursor: pointer; }
 @media print {
   body:not(.printing-guru-card):has(.assessment-page) *:not(.assessment-print-area):not(.assessment-print-area *) { visibility: hidden !important; }
   .assessment-print-area, .assessment-print-area * { visibility: visible !important; }
-  .assessment-print-area { display: block !important; left: 0; padding: 0; position: absolute; top: 0; width: 100%; }
+  .assessment-print-area { display: block !important; left: 0; page: report-document; padding: 0; position: absolute; top: 0; width: 100%; }
   .assessment-print-area h1 { font-size: 16pt; text-align: center; }
   .assessment-print-area p { font-size: 10pt; }
   .assessment-print-area table { border-collapse: collapse; font-size: 9pt; width: 100%; }

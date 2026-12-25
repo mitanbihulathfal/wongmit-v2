@@ -8,6 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
+import { printWithDocumentLabel } from "../print-utils.js";
 
 const STATUS_OPTIONS = ["Hadir", "Sakit", "Izin", "Alpa"];
 
@@ -679,7 +680,7 @@ export function initRekap(profile) {
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
-      window.print();
+      printWithDocumentLabel(`REKAP ABSENSI · ${schoolData.name || "MIS TANBIHUL ATHFAL"} · ${academicLine(semesterLabel)} ${academicYear || "-"}`);
       setStatus("Area cetak PDF siap. Gunakan opsi Save as PDF pada dialog Print.");
     } catch (error) {
       setStatus("PDF gagal disiapkan.", true);
