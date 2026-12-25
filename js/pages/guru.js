@@ -333,6 +333,9 @@ export function initGuru(profile) {
     const schoolLogo = validCardImage(schoolSettings.schoolLogoDataUrl)
       ? schoolSettings.schoolLogoDataUrl
       : "./assets/logo-sekolah.png";
+    const appLogo = validCardImage(systemSettings.appLogoDataUrl)
+      ? systemSettings.appLogoDataUrl
+      : "./assets/logo-aplikasi.png";
     const photo = validProfilePhoto(teacher.photoDataUrl)
       ? `<img class="guru-card-teacher-photo" src="${escapeHtml(teacher.photoDataUrl)}" alt="">`
       : `<span class="guru-card-teacher-photo guru-card-initial">${escapeHtml(teacher.name.trim().charAt(0).toUpperCase() || "G")}</span>`;
@@ -350,21 +353,21 @@ export function initGuru(profile) {
     return `
       <article class="guru-card-side guru-card-front">
         <header class="guru-card-header"><img src="${escapeHtml(schoolLogo)}" alt="Logo sekolah"><div><strong>${escapeHtml(schoolName)}</strong>${schoolSettings.address ? `<small>${escapeHtml(schoolSettings.address)}</small>` : ""}</div></header>
-        <div class="guru-card-front-body"><img class="guru-card-watermark" src="${escapeHtml(schoolLogo)}" alt="" aria-hidden="true">${photo}<div class="guru-card-identity"><strong>${escapeHtml(teacher.name || "-")}</strong><span class="guru-card-role-pill">${escapeHtml(role || "-")}</span><small class="guru-card-account-id"><span>ID AKUN</span><strong>${escapeHtml(accountId)}</strong></small></div></div>
+        <div class="guru-card-front-body"><img class="guru-card-watermark" src="${escapeHtml(schoolLogo)}" alt="" aria-hidden="true">${photo}<div class="guru-card-identity"><span class="guru-card-overline">KARTU IDENTITAS GURU</span><strong>${escapeHtml(teacher.name || "-")}</strong><span class="guru-card-role-pill">${escapeHtml(role || "-")}</span><small class="guru-card-account-id"><span>ID AKUN:</span><strong>${escapeHtml(accountId)}</strong></small></div></div>
         <footer class="guru-card-footer"><strong>${escapeHtml(`${appName} CARD`)}</strong><span>${escapeHtml(tagline)}</span></footer>
       </article>
       <article class="guru-card-side guru-card-back">
         <img class="guru-card-watermark" src="${escapeHtml(schoolLogo)}" alt="" aria-hidden="true">
-        <header class="guru-card-back-header"><strong><span aria-hidden="true">▤</span>DATA KEPEGAWAIAN</strong><img src="${escapeHtml(schoolLogo)}" alt="Logo madrasah"></header>
+        <header class="guru-card-back-header"><strong>DATA KEPEGAWAIAN &amp; TUGAS</strong><img src="${escapeHtml(appLogo)}" alt="Logo aplikasi"></header>
         <div class="guru-card-employment">
-          <div><span class="guru-card-employment-icon" aria-hidden="true">⌂</span><span>Tempat, Tanggal Lahir</span><strong>${escapeHtml(birth)}</strong></div>
-          <div><span class="guru-card-employment-icon" aria-hidden="true">◇</span><span>Pendidikan Terakhir</span><strong>${escapeHtml(teacher.lastEducation || "-")}</strong></div>
-          <div><span class="guru-card-employment-icon" aria-hidden="true">◷</span><span>Tahun Awal Mengabdi</span><strong>${escapeHtml(teacher.serviceStartYear || "-")}</strong></div>
-          <div><span class="guru-card-employment-icon" aria-hidden="true">☎</span><span>No. HP / WhatsApp</span><strong>${escapeHtml(teacher.phone || "-")}</strong></div>
-          <div class="guru-card-teaching"><span class="guru-card-employment-icon" aria-hidden="true">▦</span><span>Tugas Mengajar (Kelas &amp; Mapel)</span><strong>${escapeHtml(teachingSummary(teacher.id))}</strong></div>
+          <div><span>Tempat, Tgl Lahir</span><strong>${escapeHtml(birth)}</strong></div>
+          <div><span>Pendidikan</span><strong>${escapeHtml(teacher.lastEducation || "-")}</strong></div>
+          <div><span>Mulai Mengabdi</span><strong>${escapeHtml(teacher.serviceStartYear || "-")}</strong></div>
+          <div><span>No. HP / WhatsApp</span><strong>${escapeHtml(teacher.phone || "-")}</strong></div>
+          <div class="guru-card-teaching"><span>Tugas Mengajar</span><strong>${escapeHtml(teachingSummary(teacher.id))}</strong></div>
         </div>
         <div class="guru-card-approval"><strong>Mengetahui,<br>Kepala Madrasah</strong><div class="guru-card-approval-images">${schoolStamp}${signature}</div><strong>${escapeHtml(schoolSettings.headmasterName || schoolSettings.principalName || "-")}</strong></div>
-        <footer class="guru-card-back-footer">Kartu berlaku selama aktif bertugas di madrasah.</footer>
+        <footer class="guru-card-back-footer">Kartu ini berlaku selama aktif bertugas di madrasah. Hak Milik ${escapeHtml(schoolName)}.</footer>
       </article>`;
   }
 
