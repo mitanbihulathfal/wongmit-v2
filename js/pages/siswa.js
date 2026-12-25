@@ -10,6 +10,7 @@ import {
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
+import { centeredHeaderLogoPlacement } from "../export-layout.js";
 
 const IMPORT_HEADERS = ["ID", "NISN", "Nama Siswa", "JK", "Tempat Lahir", "Tanggal Lahir", "Kelas", "Status"];
 const STATUS_OPTIONS = ["Aktif", "Lulus", "Mutasi"];
@@ -79,40 +80,37 @@ async function createProfessionalWorkbook({
   const sheet = workbook.addWorksheet(sheetName, { views: [{ showGridLines: false }] });
   const columnCount = headers.length;
 
-  sheet.mergeCells("A1:B4");
+  sheet.mergeCells("A1:B3");
   sheet.mergeCells(1, 3, 1, columnCount);
   sheet.mergeCells(2, 3, 2, columnCount);
   sheet.mergeCells(3, 3, 3, columnCount);
-  sheet.mergeCells(4, 3, 4, columnCount);
+  sheet.mergeCells(4, 1, 4, columnCount);
   sheet.getCell("C1").value = title;
   sheet.getCell("C2").value = schoolName;
   sheet.getCell("C3").value = periodLabel;
-  sheet.getCell("C4").value = schoolAddress || "-";
-  ["C1", "C2", "C3", "C4"].forEach((address) => {
+  sheet.getCell("A4").value = schoolAddress || "-";
+  ["C1", "C2", "C3", "A4"].forEach((address) => {
     sheet.getCell(address).alignment = { horizontal: "center", vertical: "middle" };
   });
   sheet.getCell("C1").font = { name: "Cambria", size: 14, bold: true, color: { argb: "FF1E3A5F" } };
   sheet.getCell("C2").font = { name: "Cambria", size: 12, bold: true, color: { argb: "FF1E3A5F" } };
   sheet.getCell("C3").font = { name: "Cambria", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
-  sheet.getCell("C4").font = { name: "Cambria", size: 9, bold: true, color: { argb: "FF1E3A5F" } };
-  for (let column = 3; column <= columnCount; column += 1) {
+  sheet.getCell("A4").font = { name: "Cambria", size: 9, bold: true, color: { argb: "FF1E3A5F" } };
+  sheet.getCell("A4").alignment = { horizontal: "center", vertical: "middle" };
+  for (let column = 1; column <= columnCount; column += 1) {
     sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
   }
   sheet.getRow(1).height = 25;
   sheet.getRow(2).height = 22;
   sheet.getRow(3).height = 25;
-  sheet.getRow(4).height = 20;
+  sheet.getRow(4).height = 13;
   sheet.getRow(5).height = 8;
   sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
 
   let logoAdded = false;
+  let logoData = null;
   try {
-    const logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-sekolah.png", document.baseURI).href);
-    if (logoData) {
-      const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
-      sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 65 } });
-      logoAdded = true;
-    }
+    logoData = await fetchLogoBuffer(logoUrl) || await fetchLogoBuffer(new URL("./assets/logo-sekolah.png", document.baseURI).href);
   } catch {
     // Logo tidak wajib; export tetap dilanjutkan.
   }
@@ -140,7 +138,7 @@ async function createProfessionalWorkbook({
   sheet.mergeCells(8, 1, 8, columnCount);
   sheet.getCell("A8").value = `Diekspor oleh : ${meta["Diekspor oleh"] || "-"}`;
   sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true, color: { argb: "FF0F2942" } };
-  sheet.getCell("A8").alignment = { horizontal: "left", vertical: "middle" };
+  sheet.getCell("A8").alignment = { horizontal: "right", vertical: "middle" };
   sheet.getRow(8).height = 18;
 
   const headerRow = 9;
@@ -185,6 +183,15 @@ async function createProfessionalWorkbook({
     );
     column.width = index === 0 ? 5.5 : Math.max(longest + 3, index === 4 ? 18 : 12);
   });
+  if (logoData) {
+    try {
+      const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
+      sheet.addImage(imageId, centeredHeaderLogoPlacement(sheet));
+      logoAdded = true;
+    } catch {
+      // Logo tidak wajib; export tetap dilanjutkan.
+    }
+  }
   sheet.eachRow((row) => row.eachCell((cell) => {
     cell.font = { ...(cell.font || {}), name: "Cambria" };
   }));
@@ -486,7 +493,7 @@ export function initSiswa(profile) {
         minute: "2-digit"
       }).replace(" pukul ", ", ") + " WIB";
       printArea.innerHTML = `
-        <header class="print-letterhead"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(semester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(schoolData.address || "-")}</p></div></header>
+        <header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(new URL(logoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>DATA SISWA</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(semester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(schoolData.address || "-")}</p></header>
         <div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(selectedClass)}</span><span><strong>Periode :</strong> Data siswa</span><span><strong>Jumlah :</strong> ${rows.length} siswa</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div>
         <p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p>
         <table><thead><tr><th>No</th><th>NISN</th><th>Nama</th><th>Tempat Lahir</th><th>Tanggal Lahir</th><th>JK</th><th>Kelas</th><th>Status</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;

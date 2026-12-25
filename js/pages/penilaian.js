@@ -10,6 +10,7 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
+import { centeredHeaderLogoPlacement } from "../export-layout.js";
 
 const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbwn9Kn_WJx2g_mSKvRBNEjXMeFeAaSXfBxGT74mvoLHDXPPB_yfrrSXaLRlPwd3gk-6QQ/exec";
 const clean = (value) => String(value ?? "").trim();
@@ -708,7 +709,7 @@ export async function initPenilaian(profile) {
     const subjectName = state.subjects.find((item) => item.id === state.subjectId)?.name || "-";
     const exportedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date()) + " WIB";
     const logoUrl = state.schoolLogo.startsWith("data:") ? state.schoolLogo : new URL(state.schoolLogo, document.baseURI).href;
-    document.querySelector("#assessmentPrintArea").innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP NILAI SIAP RDM</h1><h2>${escapeHtml(state.schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(state.semester))} TAHUN AJARAN ${escapeHtml(state.academicYear.toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(state.schoolAddress || "-")}</p></div></header><div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(className)}</span><span><strong>Periode :</strong> Rekap Nilai</span><span><strong>Mapel :</strong> ${escapeHtml(subjectName)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(userName)}</p><table><thead><tr><th>No</th><th>Nama Siswa</th>${chapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.index + 1}</td><td>${escapeHtml(row.student.name)}</td>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td>${scoreLabel(row.finalAverage)}</td></tr>`).join("")}</tbody></table>`;
+    document.querySelector("#assessmentPrintArea").innerHTML = `<header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(logoUrl)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP NILAI SIAP RDM</h1><h2>${escapeHtml(state.schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(state.semester))} TAHUN AJARAN ${escapeHtml(state.academicYear.toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(state.schoolAddress || "-")}</p></header><div class="print-export-meta"><span><strong>Kelas :</strong> ${escapeHtml(className)}</span><span><strong>Periode :</strong> Rekap Nilai</span><span><strong>Mapel :</strong> ${escapeHtml(subjectName)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(userName)}</p><table><thead><tr><th>No</th><th>Nama Siswa</th>${chapters.map((chapter) => `<th>${escapeHtml(chapter.order)}. ${escapeHtml(chapter.title)}</th>`).join("")}<th>Rata-rata Akhir (RDM)</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.index + 1}</td><td>${escapeHtml(row.student.name)}</td>${row.chapterValues.map((value) => `<td>${scoreLabel(value)}</td>`).join("")}<td>${scoreLabel(row.finalAverage)}</td></tr>`).join("")}</tbody></table>`;
   }
 
   async function exportRecap() {
@@ -723,25 +724,24 @@ export async function initPenilaian(profile) {
     const sheet = workbook.addWorksheet("Rekap RDM", { views: [{ showGridLines: false }] });
     const columnCount = headers.length;
     const layoutColumnCount = Math.max(columnCount, 8);
-    sheet.mergeCells("A1:B4");
-    [1, 2, 3, 4].forEach((row) => sheet.mergeCells(row, 3, row, layoutColumnCount));
+    sheet.mergeCells("A1:B3");
+    [1, 2, 3].forEach((row) => sheet.mergeCells(row, 3, row, layoutColumnCount));
+    sheet.mergeCells(4, 1, 4, layoutColumnCount);
     sheet.getCell("C1").value = "REKAP NILAI SIAP RDM";
     sheet.getCell("C2").value = state.schoolName;
     sheet.getCell("C3").value = `SEMESTER ${semesterValueForExport(state.semester)} TAHUN AJARAN ${state.academicYear.toLocaleUpperCase("id")}`;
-    sheet.getCell("C4").value = state.schoolAddress || "-";
+    sheet.getCell("A4").value = state.schoolAddress || "-";
     [14, 12, 10, 9].forEach((size, index) => {
-      const cell = sheet.getCell(index + 1, 3);
+      const cell = sheet.getCell(index === 3 ? 4 : index + 1, index === 3 ? 1 : 3);
       cell.font = { name: "Cambria", size, bold: true, color: { argb: "FF1E3A5F" } };
       cell.alignment = { horizontal: "center", vertical: "middle" };
       sheet.getRow(index + 1).height = index === 1 ? 22 : 25;
     });
-    for (let column = 3; column <= layoutColumnCount; column += 1) sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
+    sheet.getCell("A4").alignment = { horizontal: "center", vertical: "middle" };
+    for (let column = 1; column <= layoutColumnCount; column += 1) sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
+    sheet.getRow(4).height = 13;
     sheet.getRow(5).height = 8;
     const logoData = await assessmentLogoBuffer(state.schoolLogo) || await assessmentLogoBuffer("./assets/logo-sekolah.png");
-    if (logoData) {
-      const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
-      sheet.addImage(imageId, { tl: { col: .35, row: .25 }, ext: { width: 65, height: 80 } });
-    }
     const metadata = [
       ["A6", "B6", "C6", "D6", "Kelas", className], ["E6", "E6", "F6", layoutColumnCount, "Periode", "Rekap Nilai"],
       ["A7", "B7", "C7", "D7", "Mapel", subjectName], ["E7", "E7", "F7", layoutColumnCount, "Tanggal Export", exportedAt]
@@ -762,7 +762,7 @@ export async function initPenilaian(profile) {
     sheet.mergeCells(8, 1, 8, layoutColumnCount);
     sheet.getCell("A8").value = `Diekspor oleh : ${userName}`;
     sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true };
-    sheet.getCell("A8").alignment = { horizontal: "left", vertical: "middle" };
+    sheet.getCell("A8").alignment = { horizontal: "right", vertical: "middle" };
     headers.forEach((header, index) => {
       const cell = sheet.getCell(9, index + 1);
       cell.value = header;
@@ -783,6 +783,10 @@ export async function initPenilaian(profile) {
       });
     });
     sheet.columns.forEach((column, index) => { column.width = index === 0 ? 6 : index === 1 ? 28 : 20; });
+    if (logoData) {
+      const imageId = workbook.addImage({ buffer: logoData.buffer, extension: logoData.extension });
+      sheet.addImage(imageId, centeredHeaderLogoPlacement(sheet));
+    }
     sheet.autoFilter = { from: { row: 9, column: 1 }, to: { row: 9, column: columnCount } };
     sheet.views = [{ state: "frozen", ySplit: 9 }];
     sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };

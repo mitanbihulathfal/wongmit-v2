@@ -12,6 +12,7 @@ import {
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { db } from "../firebase-init.js";
+import { centeredHeaderLogoPlacement } from "../export-layout.js";
 
 const STATUS_OPTIONS = [
   { code: "H", label: "Hadir" },
@@ -794,27 +795,25 @@ export function initEkskul(profile) {
       const sheet = workbook.addWorksheet("Rekap Ekskul", { views: [{ showGridLines: false }] });
       const headers = ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Kehadiran %"];
       const meta = exportMeta(activity);
-      sheet.mergeCells("A1:B4");
-      sheet.mergeCells("C1:I1"); sheet.mergeCells("C2:I2"); sheet.mergeCells("C3:I3"); sheet.mergeCells("C4:I4");
+      sheet.mergeCells("A1:B3");
+      sheet.mergeCells("C1:I1"); sheet.mergeCells("C2:I2"); sheet.mergeCells("C3:I3"); sheet.mergeCells("A4:I4");
       sheet.getCell("C1").value = "REKAP ABSENSI EKSTRAKURIKULER";
       sheet.getCell("C2").value = schoolName;
       sheet.getCell("C3").value = `SEMESTER ${semesterValueForExport(academicSemester)} TAHUN AJARAN ${(academicYear || "-").toLocaleUpperCase("id")}`;
-      sheet.getCell("C4").value = schoolAddress || "-";
+      sheet.getCell("A4").value = schoolAddress || "-";
       [14, 12, 10, 9].forEach((size, index) => {
-        const cell = sheet.getCell(index + 1, 3);
+        const cell = index === 3 ? sheet.getCell("A4") : sheet.getCell(index + 1, 3);
         cell.font = { name: "Cambria", size, bold: true, color: { argb: "FF1E3A5F" } };
         cell.alignment = { horizontal: "center", vertical: "middle" };
         sheet.getRow(index + 1).height = index === 1 ? 22 : 25;
       });
-      for (let column = 3; column <= headers.length; column += 1) {
+      sheet.getCell("A4").alignment = { horizontal: "center", vertical: "middle" };
+      sheet.getRow(4).height = 13;
+      for (let column = 1; column <= headers.length; column += 1) {
         sheet.getCell(4, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D2B0" } };
       }
       sheet.getRow(5).height = 8;
       const logo = await getLogoBase64(schoolLogoUrl) || await getLogoBase64();
-      if (logo) {
-        const imageId = workbook.addImage({ base64: `data:image/${logo.extension};base64,${logo.base64}`, extension: logo.extension });
-        sheet.addImage(imageId, { tl: { col: 0.35, row: 0.25 }, ext: { width: 65, height: 80 } });
-      }
       const metadata = [
         ["Ekskul", activity.name, "Periode", meta.period],
         ["Pembina", meta.coach, "Tanggal Export", meta.exportedAt]
@@ -832,7 +831,7 @@ export function initEkskul(profile) {
       sheet.mergeCells("A8:I8");
       sheet.getCell("A8").value = `Diekspor oleh : ${profile.displayName || "-"}`;
       sheet.getCell("A8").font = { name: "Cambria", size: 10, italic: true };
-      sheet.getCell("A8").alignment = { vertical: "middle", horizontal: "left" };
+      sheet.getCell("A8").alignment = { vertical: "middle", horizontal: "right" };
       headers.forEach((header, index) => {
         const cell = sheet.getCell(9, index + 1);
         cell.value = header;
@@ -864,6 +863,10 @@ export function initEkskul(profile) {
       }
       const widths = [6, 18, 30, 16, 11, 11, 11, 11, 16];
       sheet.columns.forEach((column, index) => { column.width = widths[index]; });
+      if (logo) {
+        const imageId = workbook.addImage({ base64: `data:image/${logo.extension};base64,${logo.base64}`, extension: logo.extension });
+        sheet.addImage(imageId, centeredHeaderLogoPlacement(sheet));
+      }
       sheet.autoFilter = { from: { row: 9, column: 1 }, to: { row: 9, column: headers.length } };
       sheet.views = [{ state: "frozen", ySplit: 9 }];
       sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
@@ -885,7 +888,7 @@ export function initEkskul(profile) {
     exportPdfButton.disabled = true;
     try {
       const meta = exportMeta(activity);
-      printArea.innerHTML = `<header class="print-letterhead"><img src="${escapeHtml(new URL(schoolLogoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(academicSemester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p><p class="print-school-address">${escapeHtml(schoolAddress || "-")}</p></div></header><div class="print-export-meta"><span><strong>Ekskul :</strong> ${escapeHtml(activity.name)}</span><span><strong>Periode :</strong> ${escapeHtml(meta.period)}</span><span><strong>Pembina :</strong> ${escapeHtml(meta.coach)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(meta.exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table>`;
+      printArea.innerHTML = `<header class="print-letterhead"><div class="print-letterhead-top"><img src="${escapeHtml(new URL(schoolLogoUrl, document.baseURI).href)}" alt="Logo madrasah"><div class="print-letterhead-content"><h1>REKAP ABSENSI EKSTRAKURIKULER</h1><h2>${escapeHtml(schoolName)}</h2><p class="print-academic-line">SEMESTER ${escapeHtml(semesterValueForExport(academicSemester))} TAHUN AJARAN ${escapeHtml((academicYear || "-").toLocaleUpperCase("id"))}</p></div></div><p class="print-school-address">${escapeHtml(schoolAddress || "-")}</p></header><div class="print-export-meta"><span><strong>Ekskul :</strong> ${escapeHtml(activity.name)}</span><span><strong>Periode :</strong> ${escapeHtml(meta.period)}</span><span><strong>Pembina :</strong> ${escapeHtml(meta.coach)}</span><span><strong>Tanggal Export :</strong> ${escapeHtml(meta.exportedAt)}</span></div><p class="rekap-exported-by">Diekspor oleh : ${escapeHtml(profile.displayName || "-")}</p><table><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>${recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("")}</tbody></table>`;
       const logo = printArea.querySelector("img");
       if (logo && !logo.complete) await new Promise((resolve) => { logo.onload = resolve; logo.onerror = resolve; });
       if (logo?.complete && logo.naturalWidth === 0) logo.src = new URL("./assets/logo-sekolah.png", document.baseURI).href;

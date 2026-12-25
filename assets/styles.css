@@ -826,17 +826,18 @@ button { cursor: pointer; }
   body * { visibility: hidden !important; }
   .siswa-print-area, .siswa-print-area *, .rekap-print-area, .rekap-print-area *, .ekskul-print-area, .ekskul-print-area * { visibility: visible !important; }
   .siswa-print-area, .rekap-print-area, .ekskul-print-area { color: #111827; display: block !important; font-family: Cambria, Georgia, serif; left: 0; position: absolute; top: 0; width: 100%; }
-  .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead, .ekskul-print-area .print-letterhead, .assessment-print-area .print-letterhead { align-items: center; display: grid; font-family: Cambria, Georgia, serif; gap: 0 12px; grid-template-columns: 64px minmax(0, 1fr); margin: 0 0 10px; text-align: center; }
-  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img, .ekskul-print-area .print-letterhead img, .assessment-print-area .print-letterhead img { background: transparent; border: 0; grid-column: 1; grid-row: 1; height: 60px; object-fit: contain; outline: 0; width: 60px; }
-  .print-letterhead-content { display: grid; gap: 2px; grid-column: 2; text-align: center; }
+  .siswa-print-area .print-letterhead, .rekap-print-area .print-letterhead, .ekskul-print-area .print-letterhead, .assessment-print-area .print-letterhead { display: block; font-family: Cambria, Georgia, serif; margin: 0 0 10px; text-align: center; }
+  .print-letterhead-top { align-items: center; display: flex; gap: 12px; justify-content: center; width: 100%; }
+  .siswa-print-area .print-letterhead img, .rekap-print-area .print-letterhead img, .ekskul-print-area .print-letterhead img, .assessment-print-area .print-letterhead img { background: transparent; border: 0; flex: 0 0 48px; height: 48px; object-fit: contain; outline: 0; width: 48px; }
+  .print-letterhead-content { display: grid; flex: 1; gap: 2px; min-width: 0; text-align: center; }
   .siswa-print-area h1, .siswa-print-area h2, .siswa-print-area p, .rekap-print-area h1, .rekap-print-area h2, .rekap-print-area p, .ekskul-print-area h1, .ekskul-print-area h2, .ekskul-print-area p, .assessment-print-area h1, .assessment-print-area h2, .assessment-print-area p { margin: 0; }
   .siswa-print-area h1, .rekap-print-area h1, .ekskul-print-area h1, .assessment-print-area h1 { color: #1E3A5F; font-size: 14pt; }
   .siswa-print-area h2, .rekap-print-area h2, .ekskul-print-area h2, .assessment-print-area h2 { color: #1E3A5F; font-size: 12pt; }
   .print-academic-line { color: #1E3A5F; font-size: 10pt; font-weight: 700; }
-  .siswa-print-area .print-school-address, .rekap-print-area .print-school-address, .ekskul-print-area .print-school-address, .assessment-print-area .print-school-address { background: #D9D2B0; color: #1E3A5F; font-size: 9pt; font-weight: 700; padding: 3px 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .siswa-print-area .print-school-address, .rekap-print-area .print-school-address, .ekskul-print-area .print-school-address, .assessment-print-area .print-school-address { background: #D9D2B0; box-sizing: border-box; color: #1E3A5F; display: block; font-size: 8.5pt; font-weight: 700; margin: 2px 0 0; overflow: hidden; padding: 2px 6px; white-space: nowrap; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-export-meta { display: grid; font-family: Cambria, Georgia, serif; font-size: 10pt; gap: 4px 24px; grid-template-columns: 1fr 1fr; margin: 8px 0 4px; }
   .print-export-meta strong { font-weight: 700; }
-  .rekap-exported-by { font-family: Cambria, Georgia, serif; font-size: 10pt; font-style: italic; margin: 2px 0 6px !important; }
+  .rekap-exported-by { font-family: Cambria, Georgia, serif; font-size: 10pt; font-style: italic; margin: 2px 0 6px !important; text-align: right; }
   .siswa-print-area table, .rekap-print-area table, .ekskul-print-area table, .assessment-print-area table { border-collapse: collapse; font-family: Cambria, Georgia, serif; font-size: 9pt; width: 100%; }
   .siswa-print-area th, .siswa-print-area td, .rekap-print-area th, .rekap-print-area td, .ekskul-print-area th, .ekskul-print-area td, .assessment-print-area th, .assessment-print-area td { border: 1px solid #334155; padding: 4px 5px; text-align: left; }
   .siswa-print-area th, .rekap-print-area th, .ekskul-print-area th, .assessment-print-area th { background: #1E3A5F !important; color: #fff !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
