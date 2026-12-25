@@ -12,6 +12,7 @@ import {
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
 import { downloadReportPdf } from "../pdf-export.js";
+import { setExportButtonLoading } from "../export-ui.js";
 
 const AI_ENDPOINT = "https://script.google.com/macros/s/AKfycbwn9Kn_WJx2g_mSKvRBNEjXMeFeAaSXfBxGT74mvoLHDXPPB_yfrrSXaLRlPwd3gk-6QQ/exec";
 const clean = (value) => String(value ?? "").trim();
@@ -478,8 +479,15 @@ export async function initPenilaian(profile) {
         state.scores = [...state.scores.filter((item) => item.id !== scoreId), { id: scoreId, ...payload, updatedAt: new Date() }];
         state.busy = false; renderTabs(); setNotice("Nilai berhasil disimpan.");
       }
-      if (action === "export") await exportRecap();
-      if (action === "print") await exportRecapPdf();
+      if (action === "export" || action === "print") {
+        setExportButtonLoading(actionButton, true);
+        try {
+          if (action === "export") await exportRecap();
+          else await exportRecapPdf();
+        } finally {
+          setExportButtonLoading(actionButton, false);
+        }
+      }
     } catch (error) {
       state.busy = false;
       renderTabs();

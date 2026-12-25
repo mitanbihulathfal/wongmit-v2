@@ -14,6 +14,7 @@ import {
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
 import { downloadReportPdf } from "../pdf-export.js";
+import { setExportButtonLoading } from "../export-ui.js";
 
 const STATUS_OPTIONS = [
   { code: "H", label: "Hadir" },
@@ -139,7 +140,7 @@ export function renderEkskul(profile) {
           <label id="ekskulStartField" class="master-field" hidden><span>Tanggal Mulai</span><input id="ekskulStart" type="date"></label>
           <label id="ekskulEndField" class="master-field" hidden><span>Tanggal Akhir</span><input id="ekskulEnd" type="date"></label>
         </div>
-        <div class="ekskul-recap-actions"><button id="ekskulLoadRecap" class="master-primary-button" type="button">Tampilkan Rekap</button><button id="ekskulExportExcel" class="master-secondary-button" type="button" disabled>Export Excel (.xlsx)</button><button id="ekskulExportPdf" class="master-secondary-button" type="button" disabled>Export PDF</button></div>
+        <div class="ekskul-recap-actions"><button id="ekskulLoadRecap" class="master-primary-button" type="button">Tampilkan Rekap</button><button id="ekskulExportExcel" class="master-secondary-button" type="button">Export Excel (.xlsx)</button><button id="ekskulExportPdf" class="master-secondary-button" type="button">Export PDF</button></div>
         <p id="ekskulRecapStatus" class="master-status" role="status" aria-live="polite"></p>
         <div class="master-table-wrap ekskul-recap-table-wrap"><table class="master-table ekskul-recap-table"><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>H</th><th>S</th><th>I</th><th>A</th><th>Kehadiran</th></tr></thead><tbody id="ekskulRecapBody"><tr><td colspan="9" class="master-empty">Pilih ekskul dan periode lalu tampilkan rekap.</td></tr></tbody></table></div>
       </section>
@@ -763,8 +764,8 @@ export function initEkskul(profile) {
       }).sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
       recapRange = range;
       recapBody.innerHTML = recapRows.length ? recapRows.map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.nisn || "-")}</td><td><strong>${escapeHtml(row.name)}</strong></td><td>${escapeHtml(row.className)}</td><td>${row.H}</td><td>${row.S}</td><td>${row.I}</td><td>${row.A}</td><td>${row.percentage}%</td></tr>`).join("") : '<tr><td colspan="9" class="master-empty">Tidak ada anggota pada ekskul ini.</td></tr>';
-      exportExcelButton.disabled = recapRows.length === 0;
-      exportPdfButton.disabled = recapRows.length === 0;
+      exportExcelButton.disabled = false;
+      exportPdfButton.disabled = false;
       setRecapStatus(`Rekap ${activity.name}: ${sessions.length} sesi · ${dateLabel(range.start)} – ${dateLabel(range.end)}.`);
     } catch (error) {
       setRecapStatus(error.message || "Rekap ekskul gagal dimuat.", true);
@@ -787,8 +788,10 @@ export function initEkskul(profile) {
 
   async function exportExcel() {
     const activity = extracurriculars.find((item) => item.id === recapSelect.value);
-    if (!activity || !recapRows.length || !window.ExcelJS) return setRecapStatus("ExcelJS belum tersedia atau data rekap kosong.", true);
-    exportExcelButton.disabled = true;
+    if (!recapRows.length) return setRecapStatus("Tampilkan data rekap terlebih dahulu sebelum mengekspor.", true);
+    if (!activity) return setRecapStatus("Pilih ekskul lalu tampilkan rekap terlebih dahulu sebelum mengekspor.", true);
+    if (!window.ExcelJS) return setRecapStatus("ExcelJS belum tersedia.", true);
+    setExportButtonLoading(exportExcelButton, true);
     try {
       const workbook = new window.ExcelJS.Workbook();
       workbook.creator = appName;
@@ -878,14 +881,15 @@ export function initEkskul(profile) {
       setRecapStatus(error.message || "Export Excel gagal dibuat.", true);
       console.error(error);
     } finally {
-      exportExcelButton.disabled = false;
+      setExportButtonLoading(exportExcelButton, false);
     }
   }
 
   async function exportPdf() {
     const activity = extracurriculars.find((item) => item.id === recapSelect.value);
-    if (!activity || !recapRows.length) return;
-    exportPdfButton.disabled = true;
+    if (!recapRows.length) return setRecapStatus("Tampilkan data rekap terlebih dahulu sebelum mengekspor.", true);
+    if (!activity) return setRecapStatus("Pilih ekskul lalu tampilkan rekap terlebih dahulu sebelum mengekspor.", true);
+    setExportButtonLoading(exportPdfButton, true);
     try {
       const meta = exportMeta(activity);
       await downloadReportPdf({
@@ -911,7 +915,7 @@ export function initEkskul(profile) {
       setRecapStatus(error.message || "PDF gagal disiapkan.", true);
       console.error(error);
     } finally {
-      exportPdfButton.disabled = false;
+      setExportButtonLoading(exportPdfButton, false);
     }
   }
 
@@ -1025,8 +1029,8 @@ export function initEkskul(profile) {
   deleteAttendanceButton.addEventListener("click", deleteAttendance);
   function invalidateRecap() {
     recapRows = [];
-    exportExcelButton.disabled = true;
-    exportPdfButton.disabled = true;
+    exportExcelButton.disabled = false;
+    exportPdfButton.disabled = false;
   }
   recapSelect.addEventListener("change", invalidateRecap);
   periodMode.addEventListener("change", () => { setPeriodMode(); invalidateRecap(); });

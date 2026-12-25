@@ -146,7 +146,8 @@ button { cursor: pointer; }
 .sidebar-logout svg { height: 17px; width: 17px; }
 .sidebar-backdrop { background: rgb(8 18 33 / 58%); border: 0; display: none; inset: 0; position: fixed; z-index: 25; }
 .sidebar-backdrop.is-visible { display: block; }
-.app-main { min-height: 100svh; }
+.app-main { isolation: isolate; min-height: 100svh; position: relative; }
+.app-main::before { background-image: url("./logo-sekolah.png"); background-position: center; background-repeat: no-repeat; background-size: min(420px, 55vw); content: ""; inset: 0; opacity: .035; pointer-events: none; position: fixed; z-index: -1; }
 .topbar { align-items: center; background: rgb(255 255 255 / 96%); border-bottom: 1px solid var(--line); display: flex; gap: 12px; justify-content: space-between; min-height: 72px; padding: 10px 16px; }
 .sidebar-toggle { align-items: center; background: var(--navy); border: 1px solid var(--gold); border-radius: 6px; color: #fff; display: inline-flex; flex: 0 0 auto; font-size: 26px; height: 40px; justify-content: center; line-height: 1; position: relative; width: 40px; z-index: 45; }
 .topbar-title { flex: 1 1 auto; min-width: 0; }
@@ -329,6 +330,8 @@ button { cursor: pointer; }
 .master-status { color: #65758a; font-size: 12px; min-height: 18px; margin: 13px 0 0; }
 .master-status.is-error { color: #9a4b45; }
 .master-primary-button, .master-secondary-button { align-items: center; border-radius: 6px; display: inline-flex; font-size: 12px; font-weight: 700; gap: 7px; justify-content: center; min-height: 42px; padding: 9px 15px; }
+.export-loading-label { align-items: center; display: inline-flex; gap: 8px; }
+.export-spinner { animation: spin .75s linear infinite; border: 2px solid currentColor; border-radius: 50%; border-right-color: transparent; display: inline-block; flex: 0 0 auto; height: 13px; width: 13px; }
 .master-primary-button { background: var(--blue); border: 0; border-bottom: 3px solid var(--gold); color: #fff; }
 .master-primary-button:hover:not(:disabled) { background: var(--navy); }
 .master-primary-button:disabled { cursor: wait; opacity: .7; }
@@ -823,6 +826,7 @@ button { cursor: pointer; }
 
 @media print {
   @page { margin: 12mm; }
+  .app-main::before { display: none !important; }
   @page report-document {
     margin: 10mm 12mm 12mm;
     @top-left { content: none; }

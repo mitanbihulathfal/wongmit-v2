@@ -9,6 +9,7 @@ import {
 import { db } from "../firebase-init.js";
 import { centeredHeaderLogoPlacement } from "../export-layout.js";
 import { downloadReportPdf } from "../pdf-export.js";
+import { setExportButtonLoading } from "../export-ui.js";
 
 const STATUS_OPTIONS = ["Hadir", "Sakit", "Izin", "Alpa"];
 
@@ -262,8 +263,8 @@ export function renderRekap(profile) {
 
       <div class="rekap-actions">
         <button id="rekapLoadButton" class="master-primary-button" type="button">Tampilkan Rekap</button>
-        <button id="rekapExcelButton" class="master-secondary-button" type="button" disabled>Export Excel</button>
-        <button id="rekapPdfButton" class="master-secondary-button" type="button" disabled>Download PDF</button>
+        <button id="rekapExcelButton" class="master-secondary-button" type="button">Export Excel</button>
+        <button id="rekapPdfButton" class="master-secondary-button" type="button">Download PDF</button>
       </div>
       <p id="rekapStatus" class="master-status" role="status" aria-live="polite"></p>
 
@@ -561,8 +562,8 @@ export function initRekap(profile) {
       });
       renderSummary(currentRows);
       renderTable();
-      excelButton.disabled = !currentRows.length;
-      pdfButton.disabled = !currentRows.length;
+      excelButton.disabled = false;
+      pdfButton.disabled = false;
       setStatus(`${currentRows.length} siswa · ${sessions.length} sesi absensi.`);
     } catch (error) {
       setStatus(error.message || "Rekap gagal dimuat. Periksa koneksi dan akses Firestore.", true);
@@ -613,12 +614,13 @@ export function initRekap(profile) {
   }
 
   async function exportRows() {
-    if (!currentRows.length) return;
-    const rows = sortRows();
-    const header = ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Persentase", "Keterangan"];
-    const data = rows.map((row, index) => [index + 1, row.nisn, row.name, row.className, row.hadir, row.sakit, row.izin, row.alpa, `${row.persentase}%`, row.keterangan]);
-    const date = localDateString();
+    if (!currentRows.length) return setStatus("Tampilkan data rekap terlebih dahulu sebelum mengekspor.", true);
+    setExportButtonLoading(excelButton, true);
     try {
+      const rows = sortRows();
+      const header = ["No", "NISN", "Nama Siswa", "Kelas", "Hadir", "Sakit", "Izin", "Alpa", "Persentase", "Keterangan"];
+      const data = rows.map((row, index) => [index + 1, row.nisn, row.name, row.className, row.hadir, row.sakit, row.izin, row.alpa, `${row.persentase}%`, row.keterangan]);
+      const date = localDateString();
       const range = getDateRange();
       const labels = getFilterLabels();
       const exportedAt = getExportedAt();
@@ -653,13 +655,14 @@ export function initRekap(profile) {
     } catch (error) {
       setStatus(error.message || "Export Excel gagal dibuat.", true);
       console.error(error);
+    } finally {
+      setExportButtonLoading(excelButton, false);
     }
   }
 
   async function exportPdf() {
-    if (!currentRows.length) return;
-    pdfButton.disabled = true;
-    pdfButton.textContent = "Menyiapkan PDF...";
+    if (!currentRows.length) return setStatus("Tampilkan data rekap terlebih dahulu sebelum mengekspor.", true);
+    setExportButtonLoading(pdfButton, true);
     try {
       const schoolSnapshot = await getDoc(doc(db, "settings", "school"));
       const schoolData = schoolSnapshot.exists() ? schoolSnapshot.data() : {};
@@ -690,8 +693,7 @@ export function initRekap(profile) {
       setStatus("PDF gagal disiapkan.", true);
       console.error(error);
     } finally {
-      pdfButton.disabled = false;
-      pdfButton.textContent = "Download PDF";
+      setExportButtonLoading(pdfButton, false);
     }
   }
 
