@@ -206,8 +206,9 @@ function applyWatermarkSettings() {
   const logo = typeof configuredLogo === "string" && /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,/.test(configuredLogo)
     ? configuredLogo
     : fallbackLogo;
+  const watermarkUrl = logo.startsWith("data:image/") ? logo : new URL(logo, document.baseURI).href;
   root.dataset.watermarkEnabled = String(systemSettings.watermarkEnabled !== false);
-  root.style.setProperty("--watermark-image", `url("${logo}")`);
+  root.style.setProperty("--watermark-image", `url("${watermarkUrl}")`);
 }
 
 function applySystemSettings(data = {}) {
