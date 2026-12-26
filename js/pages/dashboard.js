@@ -14,6 +14,9 @@ import { roleLabels } from "../role-label.js";
 
 let dashboardHomeworkTimer = null;
 let dashboardQuickAccessState = null;
+const DASHBOARD_MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
+let dashboardMasterDataCache = null;
+let dashboardMasterDataPromise = null;
 
 document.addEventListener("click", (event) => {
   const state = dashboardQuickAccessState;
@@ -50,6 +53,31 @@ function localDateString(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function loadDashboardMasterData() {
+  const now = Date.now();
+  const cacheAge = dashboardMasterDataCache ? now - dashboardMasterDataCache.loadedAt : Infinity;
+  if (dashboardMasterDataCache && cacheAge >= 0 && cacheAge < DASHBOARD_MASTER_CACHE_TTL_MS) {
+    return Promise.resolve(dashboardMasterDataCache.data);
+  }
+  if (dashboardMasterDataPromise) return dashboardMasterDataPromise;
+
+  dashboardMasterDataPromise = Promise.all([
+    getDoc(doc(db, "settings", "academic")),
+    getDocs(collection(db, "students")),
+    getDocs(collection(db, "teachers")),
+    getDocs(collection(db, "classes")),
+    getDocs(collection(db, "subjects")),
+    getDocs(collection(db, "teachingAssignments"))
+  ]).then(([academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, subjectSnapshot, assignmentSnapshot]) => {
+    const data = { academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, subjectSnapshot, assignmentSnapshot };
+    dashboardMasterDataCache = { loadedAt: Date.now(), data };
+    return data;
+  }).finally(() => {
+    dashboardMasterDataPromise = null;
+  });
+  return dashboardMasterDataPromise;
 }
 
 function hasHeadAccess(profile) {
@@ -564,15 +592,11 @@ export function initDashboard(profile) {
     greetingElement.textContent = greetingForHour(new Date().getHours());
     attendanceDateElement.textContent = formatToday();
     try {
-      const [academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, subjectSnapshot, assignmentSnapshot, attendanceSnapshot] = await Promise.all([
-        getDoc(doc(db, "settings", "academic")),
-        getDocs(collection(db, "students")),
-        getDocs(collection(db, "teachers")),
-        getDocs(collection(db, "classes")),
-        getDocs(collection(db, "subjects")),
-        getDocs(collection(db, "teachingAssignments")),
+      const [masterData, attendanceSnapshot] = await Promise.all([
+        loadDashboardMasterData(),
         getDocs(query(collection(db, "attendance"), where("date", "==", localDateString())))
       ]);
+      const { academicSnapshot, studentSnapshot, teacherSnapshot, classSnapshot, subjectSnapshot, assignmentSnapshot } = masterData;
 
       const academicData = academicSnapshot.exists() ? academicSnapshot.data() : {};
       academicYearElement.textContent = academicData.academicYear || "-";

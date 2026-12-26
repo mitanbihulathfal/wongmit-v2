@@ -91,6 +91,8 @@ let currentPage = "dashboard";
 let schoolSettings = {};
 let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache(), appLogoDataUrl: "", faviconDataUrl: "" };
 let brandingLoadSequence = 0;
+let bootstrapSystemSettingsPromise = null;
+let bootstrapSystemSettingsConsumed = false;
 let systemSettingsUnsubscribe = null;
 let schoolSettingsUnsubscribe = null;
 let authRequest = 0;
@@ -259,18 +261,23 @@ async function loadSystemSettings() {
       getDoc(doc(db, "settings", "school"))
     ]).then(([systemSnapshot, schoolSnapshot]) => ({
       system: systemSnapshot.exists() ? systemSnapshot.data() : DEFAULT_SYSTEM_SETTINGS,
-      school: schoolSnapshot.exists() ? schoolSnapshot.data() : {}
-    })).catch(() => ({ system: { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() }, school: {} }));
+      school: schoolSnapshot.exists() ? schoolSnapshot.data() : {},
+      loadedFromFirestore: true
+    })).catch(() => ({
+      system: { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() },
+      school: {},
+      loadedFromFirestore: false
+    }));
     const timeout = new Promise((resolve) => { timeoutId = window.setTimeout(() => resolve(null), 1500); });
     const settings = await Promise.race([readSettings, timeout]);
-    if (loadSequence !== brandingLoadSequence) return systemSettings;
+    if (loadSequence !== brandingLoadSequence) return false;
     applySystemSettings(settings?.system || { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
     applySchoolSettings(settings?.school || {});
-    return systemSettings;
+    return settings?.loadedFromFirestore === true;
   } catch {
     applySystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
     applySchoolSettings({});
-    return systemSettings;
+    return false;
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -580,7 +587,7 @@ document.querySelector("#maintenanceLogoutButton").addEventListener("click", asy
 
 applySystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
 // Muat identitas aplikasi sejak shell dibuka; kegagalan Firestore memakai default.
-void loadSystemSettings();
+bootstrapSystemSettingsPromise = loadSystemSettings();
 updateHeaderClock();
 setInterval(updateHeaderClock, 30000);
 setSidebarOpen(false);
@@ -617,7 +624,12 @@ watchAuthState(async (user) => {
       await signOutUser();
       return;
     }
-    await loadSystemSettings();
+    if (!bootstrapSystemSettingsConsumed && bootstrapSystemSettingsPromise) {
+      bootstrapSystemSettingsConsumed = true;
+      if (!await bootstrapSystemSettingsPromise) await loadSystemSettings();
+    } else {
+      await loadSystemSettings();
+    }
     if (requestId !== authRequest) return;
     showApplication(profile);
     watchSystemSettings();
