@@ -1381,13 +1381,18 @@ html[data-watermark-enabled="false"] .app-main::before { display: none; }
   html[data-theme="dark"] .assessment-save-row,
   html[data-theme="dark"] .assessment-sticky-actions,
   html[data-theme="dark"] dialog[open] {
-    background: rgba(21, 29, 46, 0.72);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.065), rgba(15, 23, 42, 0.50));
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.10);
   }
 
+  html[data-theme="dark"] .app-main {
+    background: radial-gradient(circle at 0 0, rgba(37, 99, 235, 0.14), transparent 38%),
+      radial-gradient(circle at 100% 100%, rgba(212, 168, 67, 0.08), transparent 42%),
+      #0b1120;
+  }
   html[data-theme="dark"] .topbar {
     position: relative;
     z-index: 20;
@@ -1401,20 +1406,36 @@ html[data-watermark-enabled="false"] .app-main::before { display: none; }
   }
 
   html[data-theme="dark"] .attendance-substitute-toggle {
-    background: rgba(21, 29, 46, 0.72);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.065), rgba(15, 23, 42, 0.50));
     border-color: rgba(255, 255, 255, 0.1);
     color: #f1f5f9;
   }
   html[data-theme="dark"] .attendance-empty {
-    background: rgba(21, 29, 46, 0.72);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.065), rgba(15, 23, 42, 0.50));
     border-color: rgba(255, 255, 255, 0.09);
     color: #94a3b8;
   }
+  html[data-theme="dark"] .attendance-status {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #e2e8f0;
+  }
   html[data-theme="dark"] .attendance-actions {
-    background: rgba(15, 23, 42, 0.85);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.065), rgba(15, 23, 42, 0.50));
     border-top-color: rgba(255, 255, 255, 0.09);
   }
   html[data-theme="dark"] .ekskul-tabs button[aria-selected="true"] { color: #e5b84b; }
+  html[data-theme="dark"] .ekskul-coach-option {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #f1f5f9;
+  }
+  html[data-theme="dark"] .ekskul-coach-option:hover { background: rgba(255, 255, 255, 0.09); }
+  html[data-theme="dark"] .settings-promotion-student-header {
+    background: #192338;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #f1f5f9;
+  }
 
   html[data-theme="dark"] #pageContent .assessment-table th,
   html[data-theme="dark"] #pageContent .assessment-table td {
