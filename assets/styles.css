@@ -179,13 +179,13 @@ html[data-watermark-enabled="false"] .app-main::before { display: none; }
 .user-profile-toggle:focus-visible { border-radius: 7px; outline: 3px solid rgb(198 160 75 / 55%); outline-offset: 3px; }
 .user-profile-dropdown { background: #fff; border: 1px solid #dce4ed; border-radius: 8px; box-shadow: 0 12px 30px rgb(15 41 66 / 16%); min-width: 190px; padding: 6px; position: absolute; right: 0; top: calc(100% + 9px); z-index: 60; }
 .user-profile-dropdown[hidden] { display: none; }
-.user-profile-dropdown a, .user-profile-dropdown button { align-items: center; background: transparent; border: 0; border-radius: 6px; color: #33465f; display: flex; font: inherit; font-size: 12px; gap: 10px; min-height: 40px; padding: 8px 10px; text-align: left; text-decoration: none; width: 100%; }
+.user-profile-dropdown a, .user-profile-dropdown button { align-items: center; background: transparent; border: 0; border-radius: 6px; color: #33465f; display: flex; font-family: inherit; font-size: 12px; font-weight: 400; gap: 10px; line-height: 1.4; min-height: 40px; padding: 8px 10px; text-align: left; text-decoration: none; width: 100%; }
 .user-profile-dropdown a:hover, .user-profile-dropdown button:hover, .user-profile-dropdown a:focus-visible, .user-profile-dropdown button:focus-visible { background: var(--blue-soft); color: var(--blue); outline: 0; }
 .user-profile-dropdown span { color: var(--blue); font-size: 16px; width: 18px; }
-.theme-toggle-row { justify-content: flex-start; }
+.user-profile-dropdown .theme-toggle-row { gap: 16px; justify-content: space-between; }
 .theme-toggle-icon { align-items: center; display: inline-flex; flex: 0 0 18px; height: 18px; justify-content: center; }
 .theme-toggle-icon svg { height: 17px; width: 17px; }
-.theme-toggle-label { flex: 1; white-space: nowrap; width: auto; }
+.user-profile-dropdown .theme-toggle-label { color: inherit; flex: 1; font-family: inherit; font-size: 12px; font-weight: 400; line-height: 1.4; white-space: nowrap; width: auto; }
 .theme-icon-sun { display: none; }
 .theme-switch-track { background: #cbd5e1; border: 1px solid #aeb9c7; border-radius: 999px; flex: 0 0 34px; height: 19px; margin-left: auto; padding: 2px; transition: background .18s ease, border-color .18s ease; }
 .theme-switch-thumb { background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgb(15 23 42 / 25%); display: block; height: 13px; transform: translateX(0); transition: transform .18s ease; width: 13px; }
@@ -1350,4 +1350,170 @@ html[data-watermark-enabled="false"] .app-main::before { display: none; }
   .assessment-table th:not(:first-child):not(.assessment-sticky-column), .assessment-table td:not(:first-child):not(.assessment-sticky-column) { max-width: 90px; min-width: 72px; width: 78px; }
   .assessment-score-input { max-width: 100%; min-width: 0; padding: 6px 4px; width: 60px; }
   .assessment-guide-details summary { font-size: 12px; min-height: 46px; }
+}
+
+@media screen {
+  html[data-theme="dark"] .topbar,
+  html[data-theme="dark"] .user-profile-dropdown,
+  html[data-theme="dark"] .dashboard-quick-access-menu,
+  html[data-theme="dark"] .dashboard-profile-card,
+  html[data-theme="dark"] .dashboard-stat-card,
+  html[data-theme="dark"] .dashboard-academic > span,
+  html[data-theme="dark"] .dashboard-attendance-row,
+  html[data-theme="dark"] .dashboard-homework-card,
+  html[data-theme="dark"] .dashboard-homework-today-item,
+  html[data-theme="dark"] .rekap-summary-card,
+  html[data-theme="dark"] .attendance-card,
+  html[data-theme="dark"] .assessment-panel,
+  html[data-theme="dark"] .assessment-editor-form,
+  html[data-theme="dark"] .assessment-table-wrap,
+  html[data-theme="dark"] .settings-menu-card,
+  html[data-theme="dark"] .settings-card,
+  html[data-theme="dark"] .account-card,
+  html[data-theme="dark"] .ekskul-card,
+  html[data-theme="dark"] .ekskul-member-panel,
+  html[data-theme="dark"] .digital-book-card,
+  html[data-theme="dark"] .maintenance-card,
+  html[data-theme="dark"] .guru-card-dialog,
+  html[data-theme="dark"] .attendance-actions,
+  html[data-theme="dark"] .ekskul-attendance-actions,
+  html[data-theme="dark"] .ekskul-recap-actions,
+  html[data-theme="dark"] .assessment-save-row,
+  html[data-theme="dark"] .assessment-sticky-actions,
+  html[data-theme="dark"] dialog[open] {
+    background: rgba(21, 29, 46, 0.72);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  html[data-theme="dark"] .topbar {
+    position: relative;
+    z-index: 20;
+  }
+
+  html[data-theme="dark"] #pageContent .dashboard-academic small { color: #94a3b8; }
+  html[data-theme="dark"] #pageContent .dashboard-academic strong { color: #f1f5f9; }
+  html[data-theme="dark"] .dashboard-attendance-state.is-pending {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+  }
+
+  html[data-theme="dark"] .attendance-substitute-toggle {
+    background: rgba(21, 29, 46, 0.72);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #f1f5f9;
+  }
+  html[data-theme="dark"] .attendance-empty {
+    background: rgba(21, 29, 46, 0.72);
+    border-color: rgba(255, 255, 255, 0.09);
+    color: #94a3b8;
+  }
+  html[data-theme="dark"] .attendance-actions {
+    background: rgba(15, 23, 42, 0.85);
+    border-top-color: rgba(255, 255, 255, 0.09);
+  }
+  html[data-theme="dark"] .ekskul-tabs button[aria-selected="true"] { color: #e5b84b; }
+
+  html[data-theme="dark"] #pageContent .assessment-table th,
+  html[data-theme="dark"] #pageContent .assessment-table td {
+    background: #151d2e !important;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #f1f5f9;
+  }
+  html[data-theme="dark"] #pageContent .assessment-table thead th,
+  html[data-theme="dark"] #pageContent .assessment-table thead th:first-child,
+  html[data-theme="dark"] #pageContent .assessment-table thead .assessment-sticky-column {
+    background: #192338 !important;
+    color: #e5b84b;
+  }
+  html[data-theme="dark"] #pageContent .assessment-table tbody tr:nth-child(even) td,
+  html[data-theme="dark"] #pageContent .assessment-table tbody tr:nth-child(even) th,
+  html[data-theme="dark"] #pageContent .assessment-table tbody tr:nth-child(even) .assessment-sticky-column {
+    background: #192338 !important;
+  }
+  html[data-theme="dark"] #pageContent .assessment-table .assessment-sticky-column {
+    background: #151d2e !important;
+    box-shadow: 3px 0 5px rgba(0, 0, 0, 0.28);
+  }
+  html[data-theme="dark"] #pageContent .assessment-table input,
+  html[data-theme="dark"] #pageContent .assessment-table select { color: #f1f5f9; }
+
+  html[data-theme="dark"] .digital-book-cover {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #93c5fd;
+  }
+  html[data-theme="dark"] .settings-holiday-fieldset label { color: #e2e8f0; }
+  html[data-theme="dark"] .settings-holiday-fieldset label:has(input:checked) { color: #f1f5f9; }
+  html[data-theme="dark"] .settings-promotion-notice {
+    background: rgba(212, 168, 67, 0.14);
+    border: 1px solid rgba(212, 168, 67, 0.35);
+    color: #fde68a;
+  }
+  html[data-theme="dark"] #pageContent .settings-promotion-notice p { color: #fde68a; }
+  html[data-theme="dark"] .settings-promotion-summary,
+  html[data-theme="dark"] .assessment-homework-reminder,
+  html[data-theme="dark"] .assessment-formula,
+  html[data-theme="dark"] .ekskul-session-info {
+    background: rgba(212, 168, 67, 0.12);
+    border-color: rgba(212, 168, 67, 0.3);
+    color: #fde68a;
+  }
+  html[data-theme="dark"] .settings-promotion-summary *,
+  html[data-theme="dark"] .assessment-homework-reminder *,
+  html[data-theme="dark"] .assessment-formula *,
+  html[data-theme="dark"] .ekskul-session-info * { color: inherit; }
+  html[data-theme="dark"] .assessment-homework-reminder li small { color: #fde68a; }
+  html[data-theme="dark"] .assessment-homework-reminder li button {
+    background: #192338;
+    border-color: rgba(212, 168, 67, 0.35);
+    color: #e5b84b;
+  }
+  html[data-theme="dark"] .assessment-homework-reminder li button:hover { background: #24314a; }
+
+  html[data-theme="dark"] .theme-toggle-row { gap: 16px; justify-content: space-between; }
+  html[data-theme="dark"] .user-profile-dropdown .theme-toggle-label {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+}
+
+@media print {
+  html { color-scheme: light !important; }
+  .app-main::before { display: none !important; }
+  .topbar,
+  .user-profile-dropdown,
+  .dashboard-quick-access-menu,
+  .dashboard-profile-card,
+  .dashboard-stat-card,
+  .dashboard-academic > span,
+  .dashboard-attendance-row,
+  .dashboard-homework-card,
+  .dashboard-homework-today-item,
+  .rekap-summary-card,
+  .attendance-card,
+  .assessment-panel,
+  .assessment-editor-form,
+  .assessment-table-wrap,
+  .settings-menu-card,
+  .settings-card,
+  .account-card,
+  .ekskul-card,
+  .ekskul-member-panel,
+  .digital-book-card,
+  .maintenance-card,
+  .guru-card-dialog,
+  .attendance-actions,
+  .ekskul-attendance-actions,
+  .ekskul-recap-actions,
+  .assessment-save-row,
+  .assessment-sticky-actions,
+  dialog[open] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
