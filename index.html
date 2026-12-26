@@ -6,6 +6,14 @@
   <meta name="theme-color" content="#142b4a">
   <meta name="description" content="WONG MIT, ruang kerja digital guru MI Tanbihul Athfal.">
   <title>WONG MIT | Ruang Kerja Guru</title>
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem("wongmit.theme") === "dark" ? "dark" : "light";
+    } catch (error) {
+      document.documentElement.dataset.theme = "light";
+      console.warn("Preferensi tema lokal tidak dapat dibaca.", error);
+    }
+  </script>
   <link rel="icon" type="image/png" href="./assets/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -185,6 +193,14 @@
             </button>
             <div id="userProfileDropdown" class="user-profile-dropdown" hidden>
               <a href="#akun" data-page-link="akun"><span aria-hidden="true">◎</span>Pengaturan Akun</a>
+              <button id="themeToggle" class="theme-toggle-row" type="button" role="switch" aria-checked="false">
+                <span class="theme-toggle-icon" aria-hidden="true">
+                  <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none"><path d="M20.2 15.1A8.4 8.4 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                </span>
+                <span class="theme-toggle-label">Mode Malam</span>
+                <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span>
+              </button>
               <button id="topbarLogoutButton" type="button"><span aria-hidden="true">↪</span>Keluar</button>
             </div>
           </div>

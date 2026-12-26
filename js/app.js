@@ -56,6 +56,7 @@ const topbarLogoutButton = document.querySelector("#topbarLogoutButton");
 const profileMenu = document.querySelector("#topbarProfileMenu");
 const profileMenuToggle = document.querySelector("#userProfileToggle");
 const profileMenuDropdown = document.querySelector("#userProfileDropdown");
+const themeToggle = document.querySelector("#themeToggle");
 const sidebarToggle = document.querySelector("#sidebarToggle");
 const topbarAppName = document.querySelector("#topbarAppName");
 const appSidebar = document.querySelector("#appSidebar");
@@ -100,6 +101,21 @@ let pendingLoginError = "";
 let sidebarHistoryEntry = false;
 let pendingPageNavigation = null;
 const desktopBreakpoint = window.matchMedia("(min-width: 768px)");
+
+function applyTheme(theme, { persist = false } = {}) {
+  const normalizedTheme = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = normalizedTheme;
+  themeToggle.setAttribute("aria-checked", String(normalizedTheme === "dark"));
+  if (persist) {
+    try {
+      localStorage.setItem("wongmit.theme", normalizedTheme);
+    } catch (error) {
+      console.warn("Preferensi tema lokal tidak dapat disimpan.", error);
+    }
+  }
+}
+
+applyTheme(document.documentElement.dataset.theme);
 
 function setSidebarOpen(isOpen, { fromHistory = false } = {}) {
   const isMobile = !desktopBreakpoint.matches;
@@ -538,6 +554,9 @@ profileMenuToggle.addEventListener("click", () => {
 });
 
 topbarLogoutButton.addEventListener("click", () => sidebarLogoutButton.click());
+themeToggle.addEventListener("click", () => {
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", { persist: true });
+});
 
 document.addEventListener("click", (event) => {
   if (!profileMenu.contains(event.target)) closeProfileMenu();
