@@ -25,6 +25,7 @@ import { formatRoleLabel } from "./role-label.js";
 const DEFAULT_APP_LOGO = "./assets/logo-aplikasi.png";
 const DEFAULT_FAVICON = "./assets/favicon.png";
 const DEFAULT_SCHOOL_LOGO = "./assets/logo-sekolah.png";
+const WATERMARK_CACHE_KEY = "wongmit.watermark-settings";
 const views = {
   dashboard: { label: "Dashboard", render: renderDashboard, init: initDashboard },
   guru: { label: "Guru", render: renderGuru, init: initGuru },
@@ -67,12 +68,28 @@ const DEFAULT_SYSTEM_SETTINGS = Object.freeze({
   appName: "WONG MIT",
   tagline: "Sistem Informasi Madrasah",
   version: "2.0",
-  maintenanceMode: false
+  maintenanceMode: false,
+  watermarkEnabled: true,
+  watermarkSource: "sekolah"
 });
+
+function readWatermarkCache() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(WATERMARK_CACHE_KEY) || "{}");
+    return {
+      watermarkEnabled: typeof cached.watermarkEnabled === "boolean" ? cached.watermarkEnabled : true,
+      watermarkSource: cached.watermarkSource === "aplikasi" ? "aplikasi" : "sekolah"
+    };
+  } catch (error) {
+    console.warn("Preferensi watermark lokal tidak dapat dibaca.", error);
+    return { watermarkEnabled: true, watermarkSource: "sekolah" };
+  }
+}
 
 let currentProfile = null;
 let currentPage = "dashboard";
-let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS, appLogoDataUrl: "", faviconDataUrl: "" };
+let schoolSettings = {};
+let systemSettings = { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache(), appLogoDataUrl: "", faviconDataUrl: "" };
 let brandingLoadSequence = 0;
 let systemSettingsUnsubscribe = null;
 let schoolSettingsUnsubscribe = null;
@@ -175,12 +192,35 @@ function normalizeSystemSettings(data = {}) {
     version: typeof data.version === "string" && data.version.trim() ? data.version.trim() : DEFAULT_SYSTEM_SETTINGS.version,
     maintenanceMode: data.maintenanceMode === true,
     appLogoDataUrl: typeof data.appLogoDataUrl === "string" ? data.appLogoDataUrl : "",
-    faviconDataUrl: typeof data.faviconDataUrl === "string" ? data.faviconDataUrl : ""
+    faviconDataUrl: typeof data.faviconDataUrl === "string" ? data.faviconDataUrl : "",
+    watermarkEnabled: typeof data.watermarkEnabled === "boolean" ? data.watermarkEnabled : true,
+    watermarkSource: data.watermarkSource === "aplikasi" ? "aplikasi" : "sekolah"
   };
+}
+
+function applyWatermarkSettings() {
+  const root = document.documentElement;
+  const source = systemSettings.watermarkSource === "aplikasi" ? "aplikasi" : "sekolah";
+  const configuredLogo = source === "aplikasi" ? systemSettings.appLogoDataUrl : schoolSettings.schoolLogoDataUrl;
+  const fallbackLogo = source === "aplikasi" ? DEFAULT_APP_LOGO : DEFAULT_SCHOOL_LOGO;
+  const logo = typeof configuredLogo === "string" && /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,/.test(configuredLogo)
+    ? configuredLogo
+    : fallbackLogo;
+  root.dataset.watermarkEnabled = String(systemSettings.watermarkEnabled !== false);
+  root.style.setProperty("--watermark-image", `url("${logo}")`);
 }
 
 function applySystemSettings(data = {}) {
   systemSettings = normalizeSystemSettings(data);
+  try {
+    localStorage.setItem(WATERMARK_CACHE_KEY, JSON.stringify({
+      watermarkEnabled: systemSettings.watermarkEnabled,
+      watermarkSource: systemSettings.watermarkSource
+    }));
+  } catch (error) {
+    console.warn("Preferensi watermark lokal tidak dapat disimpan.", error);
+  }
+  applyWatermarkSettings();
   const { appName, tagline } = systemSettings;
   document.title = `${appName} | ${tagline}`;
   ["#topbarAppName", "#sidebarAppName", "#loginAppName", "#loginAsideAppName", "#maintenanceAppName"].forEach((selector) => {
@@ -201,10 +241,12 @@ function applySystemSettings(data = {}) {
 }
 
 function applySchoolSettings(data = {}) {
+  schoolSettings = data;
   const logo = typeof data.schoolLogoDataUrl === "string" && data.schoolLogoDataUrl
     ? data.schoolLogoDataUrl
     : DEFAULT_SCHOOL_LOGO;
   document.querySelectorAll("img.school-logo").forEach((image) => { image.src = logo; });
+  applyWatermarkSettings();
 }
 
 async function loadSystemSettings() {
@@ -217,15 +259,15 @@ async function loadSystemSettings() {
     ]).then(([systemSnapshot, schoolSnapshot]) => ({
       system: systemSnapshot.exists() ? systemSnapshot.data() : DEFAULT_SYSTEM_SETTINGS,
       school: schoolSnapshot.exists() ? schoolSnapshot.data() : {}
-    })).catch(() => ({ system: DEFAULT_SYSTEM_SETTINGS, school: {} }));
+    })).catch(() => ({ system: { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() }, school: {} }));
     const timeout = new Promise((resolve) => { timeoutId = window.setTimeout(() => resolve(null), 1500); });
     const settings = await Promise.race([readSettings, timeout]);
     if (loadSequence !== brandingLoadSequence) return systemSettings;
-    applySystemSettings(settings?.system || DEFAULT_SYSTEM_SETTINGS);
+    applySystemSettings(settings?.system || { ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
     applySchoolSettings(settings?.school || {});
     return systemSettings;
   } catch {
-    applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+    applySystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
     applySchoolSettings({});
     return systemSettings;
   } finally {
@@ -252,11 +294,11 @@ function watchSystemSettings() {
       else if (!maintenanceView.hidden) showApplication(currentProfile);
     }, () => {
       // Settings memakai fallback default agar masalah jaringan tidak mengunci login.
-      applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+      applySystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
       if (currentProfile && !isAdminProfile(currentProfile) && !maintenanceView.hidden) showApplication(currentProfile);
     });
   } catch {
-    applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+    applySystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
   }
   try {
     schoolSettingsUnsubscribe = onSnapshot(doc(db, "settings", "school"), (snapshot) => {
@@ -535,7 +577,7 @@ document.querySelector("#maintenanceLogoutButton").addEventListener("click", asy
   }
 });
 
-applySystemSettings(DEFAULT_SYSTEM_SETTINGS);
+applySystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, ...readWatermarkCache() });
 // Muat identitas aplikasi sejak shell dibuka; kegagalan Firestore memakai default.
 void loadSystemSettings();
 updateHeaderClock();

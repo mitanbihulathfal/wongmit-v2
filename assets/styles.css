@@ -10,6 +10,7 @@
   --blue-soft: #eaf0f8;
   --gold: #c6a04b;
   --red: #a63f36;
+  --desktop-sidebar-width: 244px;
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -147,7 +148,8 @@ button { cursor: pointer; }
 .sidebar-backdrop { background: rgb(8 18 33 / 58%); border: 0; display: none; inset: 0; position: fixed; z-index: 25; }
 .sidebar-backdrop.is-visible { display: block; }
 .app-main { isolation: isolate; min-height: 100svh; position: relative; }
-.app-main::before { background-image: url("./logo-sekolah.png"); background-position: center; background-repeat: no-repeat; background-size: min(420px, 55vw); content: ""; inset: 0; opacity: .035; pointer-events: none; position: fixed; z-index: -1; }
+.app-main::before { background-image: var(--watermark-image, url("./logo-sekolah.png")); background-position: center; background-repeat: no-repeat; background-size: min(420px, 55vw); content: ""; inset: 0; opacity: .035; pointer-events: none; position: fixed; z-index: -1; }
+html[data-watermark-enabled="false"] .app-main::before { display: none; }
 .topbar { align-items: center; background: rgb(255 255 255 / 96%); border-bottom: 1px solid var(--line); display: flex; gap: 12px; justify-content: space-between; min-height: 72px; padding: 10px 16px; }
 .sidebar-toggle { align-items: center; background: var(--navy); border: 1px solid var(--gold); border-radius: 6px; color: #fff; display: inline-flex; flex: 0 0 auto; font-size: 26px; height: 40px; justify-content: center; line-height: 1; position: relative; width: 40px; z-index: 45; }
 .topbar-title { flex: 1 1 auto; min-width: 0; }
@@ -434,6 +436,7 @@ button { cursor: pointer; }
 .settings-logo-pair { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); }
 .settings-logo-pair .settings-logo-preview { margin-top: 16px; }
 .settings-logo-pair .settings-logo-preview--favicon img { height: 42px; width: 42px; }
+.settings-watermark-control { display: grid; gap: 10px; }
 .settings-maintenance-toggle { align-items: center; background: #f8fafc; border: 1px solid #dce4ed; border-radius: 7px; display: flex; gap: 12px; min-height: 58px; padding: 10px 12px; }
 .settings-maintenance-toggle > span:first-child { display: grid; flex: 1; gap: 3px; }
 .settings-maintenance-toggle strong { color: var(--ink); font-size: 12px; }
@@ -773,10 +776,11 @@ button { cursor: pointer; }
   .login-aside { display: flex; }
   .login-main { padding: 55px 7vw; }
   .mobile-brand { display: none; }
-  .desktop-sidebar { transform: translateX(0); width: 244px; }
+  .desktop-sidebar { transform: translateX(0); width: var(--desktop-sidebar-width); }
   .sidebar-backdrop { display: none !important; }
   .sidebar-toggle { display: none; }
-  .app-main { margin-left: 244px; }
+  .app-main { margin-left: var(--desktop-sidebar-width); }
+  .app-main::before { left: var(--desktop-sidebar-width); }
   .topbar { padding: 12px 32px; }
   .topbar-kicker { font-size: 11px; }
   .user-details { display: block; }
@@ -827,6 +831,7 @@ button { cursor: pointer; }
 @media print {
   @page { margin: 12mm; }
   .app-main::before { display: none !important; }
+  html[data-watermark-enabled="false"] .app-main::before { display: none !important; }
   @page report-document {
     margin: 10mm 12mm 12mm;
     @top-left { content: none; }

@@ -169,6 +169,7 @@ export function renderPengaturan(profile) {
                 <div class="settings-logo-upload"><img id="appLogoPreview" src="${DEFAULT_APP_LOGO}" alt="Pratinjau logo aplikasi"><div><label class="master-field"><span>Logo Aplikasi</span><input id="appLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" ${isAdmin ? "" : "disabled"}></label><button id="appLogoResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset ke Default</button></div></div>
                 <div class="settings-logo-upload settings-logo-upload--favicon"><img id="faviconPreview" src="${DEFAULT_FAVICON}" alt="Pratinjau favicon"><div><label class="master-field"><span>Favicon</span><input id="faviconFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" ${isAdmin ? "" : "disabled"}></label><button id="faviconResetButton" class="master-secondary-button" type="button" ${isAdmin ? "" : "disabled"}>Reset ke Default</button></div></div>
               </div>
+              ${isAdmin ? '<div class="settings-watermark-control"><label class="settings-maintenance-toggle"><span><strong>Tampilkan watermark logo di latar belakang</strong><small>Gunakan logo tipis di area konten utama.</small></span><input id="systemWatermarkEnabled" name="watermarkEnabled" type="checkbox" checked><span class="settings-toggle-state" data-on="Aktif" data-off="Nonaktif"></span></label><label class="master-field"><span>Sumber logo watermark</span><select id="systemWatermarkSource" name="watermarkSource"><option value="sekolah">Logo Sekolah</option><option value="aplikasi">Logo Aplikasi</option></select></label></div>' : ""}
               <label class="master-field"><span>Nama Aplikasi</span><input id="systemAppName" name="appName" type="text" maxlength="100" ${isAdmin ? "" : "readonly"}></label>
               <label class="master-field"><span>Tagline Aplikasi</span><textarea id="systemTagline" name="tagline" rows="2" maxlength="160" ${isAdmin ? "" : "readonly"}></textarea></label>
               <label class="master-field"><span>Versi Aplikasi</span><input id="systemVersion" name="version" type="text" maxlength="30" ${isAdmin ? "" : "readonly"}></label>
@@ -221,6 +222,8 @@ export function initPengaturan(profile) {
   const systemTaglineInput = document.querySelector("#systemTagline");
   const systemVersionInput = document.querySelector("#systemVersion");
   const systemMaintenanceInput = document.querySelector("#systemMaintenance");
+  const systemWatermarkEnabledInput = document.querySelector("#systemWatermarkEnabled");
+  const systemWatermarkSourceInput = document.querySelector("#systemWatermarkSource");
   const backupButton = document.querySelector("#backupJsonButton");
   const backupInspectButton = document.querySelector("#backupInspectButton");
   const backupInspectFile = document.querySelector("#backupInspectFile");
@@ -348,6 +351,10 @@ export function initPengaturan(profile) {
     document.querySelector("#settingsSystemSummary").textContent = `${system.appName || "WONG MIT"} · ${system.tagline || "Sistem Informasi Madrasah"} · v${system.version || "2.0"} · Maintenance ${system.maintenanceMode ? "Aktif" : "Nonaktif"}`;
   }
 
+  function updateWatermarkSourceAvailability() {
+    if (systemWatermarkSourceInput) systemWatermarkSourceInput.disabled = !systemWatermarkEnabledInput?.checked;
+  }
+
   async function loadSettings() {
     setStatus("Memuat pengaturan...");
     try {
@@ -387,6 +394,9 @@ export function initPengaturan(profile) {
       systemTaglineInput.value = system.tagline || "Sistem Informasi Madrasah";
       systemVersionInput.value = system.version || "2.0";
       systemMaintenanceInput.checked = system.maintenanceMode === true;
+      if (systemWatermarkEnabledInput) systemWatermarkEnabledInput.checked = system.watermarkEnabled !== false;
+      if (systemWatermarkSourceInput) systemWatermarkSourceInput.value = system.watermarkSource === "aplikasi" ? "aplikasi" : "sekolah";
+      updateWatermarkSourceAvailability();
       updateMenuSummaries(academic, school, system);
       setStatus("");
     } catch (error) {
@@ -875,7 +885,9 @@ export function initPengaturan(profile) {
       version: systemVersionInput.value.trim(),
       maintenanceMode: systemMaintenanceInput.checked,
       appLogoDataUrl,
-      faviconDataUrl
+      faviconDataUrl,
+      watermarkEnabled: systemWatermarkEnabledInput?.checked !== false,
+      watermarkSource: systemWatermarkSourceInput?.value === "aplikasi" ? "aplikasi" : "sekolah"
     };
     try {
       await setDoc(doc(db, "settings", "system"), { ...system, updatedAt: serverTimestamp() }, { merge: true });
@@ -1013,6 +1025,7 @@ export function initPengaturan(profile) {
   schoolForm?.addEventListener("submit", saveSchool);
   systemForm?.addEventListener("submit", saveSystem);
   systemMaintenanceInput?.addEventListener("change", () => systemMaintenanceInput.closest(".settings-maintenance-toggle")?.classList.toggle("is-enabled", systemMaintenanceInput.checked));
+  systemWatermarkEnabledInput?.addEventListener("change", updateWatermarkSourceAvailability);
   backupButton?.addEventListener("click", exportBackup);
   loadSettings();
 }
