@@ -1443,8 +1443,13 @@ html[data-watermark-enabled="false"] .app-main::before { display: none; }
     border-radius: 7px;
     padding: 10px 12px;
   }
-  html[data-theme="dark"] #pageContent .assessment-stage-editor-heading h3 { color: #cbd5e1; }
+  html[data-theme="dark"] .assessment-stage-editor {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  html[data-theme="dark"] #pageContent .assessment-stage-editor-heading h3 { color: #f1f5f9; }
   html[data-theme="dark"] #pageContent .assessment-stage-editor-heading p { color: #94a3b8; }
+  html[data-theme="dark"] #pageContent .assessment-stage-guide-field > span { color: #cbd5e1; }
   html[data-theme="dark"] .assessment-stage-number {
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.12);
