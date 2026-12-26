@@ -386,7 +386,9 @@ html[data-watermark-enabled="false"] .app-main::before { display: none; }
 .digital-book-grid { display: grid; gap: 15px; grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
 .digital-book-card { background: #fff; border: 1px solid #dce4ed; border-bottom: 3px solid var(--gold); border-radius: 9px; display: grid; grid-template-columns: 90px minmax(0, 1fr); min-width: 0; overflow: hidden; }
 .digital-book-cover { align-items: center; background: #eef3f8; color: var(--blue); display: flex; justify-content: center; min-height: 150px; overflow: hidden; }
-.digital-book-cover img { height: 100%; min-height: 150px; object-fit: cover; width: 100%; }
+.digital-book-cover img { display: block; height: 100%; min-height: 150px; object-fit: cover; width: 100%; }
+.digital-book-cover-fallback { align-items: center; display: flex; flex: 0 0 100%; justify-content: center; min-height: 150px; width: 100%; }
+.digital-book-cover-fallback[hidden] { display: none; }
 .digital-book-cover svg { height: 32px; width: 32px; }
 .digital-book-content { display: flex; flex-direction: column; min-width: 0; padding: 13px; }
 .digital-book-category { color: #64748b; font-size: 10px; font-weight: 800; line-height: 1.4; text-transform: uppercase; }

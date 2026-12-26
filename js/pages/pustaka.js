@@ -14,6 +14,7 @@ const CATEGORIES = [
   "PAI & B. Arab (Kemenag)",
   "Umum (SIBI Kemendikdasmen)",
   "Mulok",
+  "Dokumen Kurikulum",
   "CP / TP / Panduan",
   "Lainnya"
 ];
@@ -63,6 +64,12 @@ function validateCoverUrl(value) {
   return url.href;
 }
 
+function driveThumbnailUrl(fileId) {
+  return typeof fileId === "string" && /^[A-Za-z0-9_-]+$/.test(fileId)
+    ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w300`
+    : "";
+}
+
 function validateImportedBook(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Item harus berupa objek JSON.");
@@ -108,7 +115,7 @@ function validateImportedBook(value) {
     subject: subject.trim(),
     bookType,
     ...drive,
-    coverUrl: validateCoverUrl(coverUrl.trim())
+    coverUrl: validateCoverUrl(coverUrl.trim()) || driveThumbnailUrl(drive.driveFileId)
   };
 }
 
@@ -212,12 +219,12 @@ export function initPustaka(profile) {
 
     grid.innerHTML = filtered.map((book) => `<article class="digital-book-card">
       <div class="digital-book-cover">${book.coverUrl
-        ? `<img src="${escapeHtml(book.coverUrl)}" alt="Cover ${escapeHtml(book.title)}" loading="lazy">`
+        ? `<img src="${escapeHtml(book.coverUrl)}" alt="Cover ${escapeHtml(book.title)}" loading="lazy" decoding="async"><span class="digital-book-cover-fallback" hidden>${bookIcon()}</span>`
         : bookIcon()}</div>
       <div class="digital-book-content">
         <span class="digital-book-category">${escapeHtml(book.category || "Lainnya")}</span>
         <h2>${escapeHtml(book.title)}</h2>
-        <p class="digital-book-meta">${escapeHtml(book.grade ? `Kelas ${book.grade}` : "Semua Kelas")}${book.subject ? ` · ${escapeHtml(book.subject)}` : ""}</p>
+        <p class="digital-book-meta">${escapeHtml(book.grade === "Semua Kelas" ? "Semua Kelas" : book.grade ? `Kelas ${book.grade}` : "Semua Kelas")}${book.subject ? ` · ${escapeHtml(book.subject)}` : ""}</p>
         <p class="digital-book-type">${escapeHtml(book.bookType || "Lainnya")}</p>
         <div class="digital-book-actions">
           ${book.driveUrl ? `<a class="master-primary-button" href="${escapeHtml(book.driveUrl)}" target="_blank" rel="noopener noreferrer">Buka Buku</a>` : '<span class="digital-book-invalid-link">Link Drive tidak valid</span>'}
@@ -238,12 +245,18 @@ export function initPustaka(profile) {
         try {
           drive = extractDriveFileId(String(data.driveUrl ?? ""));
         } catch {
-          // Invalid stored links remain visible as records but are never rendered as clickable URLs.
+          const fileId = typeof data.driveFileId === "string" ? data.driveFileId.trim() : "";
+          if (/^[A-Za-z0-9_-]+$/.test(fileId)) {
+            drive = {
+              driveUrl: `https://drive.google.com/file/d/${fileId}/view`,
+              driveFileId: fileId
+            };
+          }
         }
         try {
-          coverUrl = validateCoverUrl(String(data.coverUrl ?? ""));
+          coverUrl = validateCoverUrl(String(data.coverUrl ?? "")) || driveThumbnailUrl(drive.driveFileId);
         } catch {
-          // Ignore invalid optional cover URLs.
+          coverUrl = driveThumbnailUrl(drive.driveFileId);
         }
         return {
           id: item.id,
@@ -466,6 +479,13 @@ export function initPustaka(profile) {
   categoryFilter.addEventListener("change", renderBooks);
   gradeFilter.addEventListener("change", renderBooks);
   typeFilter.addEventListener("change", renderBooks);
+  grid.addEventListener("error", (event) => {
+    const image = event.target;
+    if (!(image instanceof HTMLImageElement) || !image.matches(".digital-book-cover img")) return;
+    const fallback = image.nextElementSibling;
+    image.hidden = true;
+    if (fallback instanceof HTMLElement) fallback.hidden = false;
+  }, true);
   if (canManage) {
     form.addEventListener("submit", saveBook);
     importButton.addEventListener("click", importBooks);
